@@ -16,6 +16,8 @@ class CertificateQuestion extends Model
         'correct_answer_index',
         'explanation',
         'is_active',
+        'status',
+        'contributor_id',
     ];
 
     protected $casts = [
@@ -26,5 +28,10 @@ class CertificateQuestion extends Model
     public function training()
     {
         return $this->belongsTo(Training::class);
+    }
+
+    public function contributor()
+    {
+        return $this->belongsTo(Contributor::class);
     }
 }
