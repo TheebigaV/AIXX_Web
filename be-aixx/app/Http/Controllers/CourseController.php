@@ -306,7 +306,7 @@ class CourseController extends Controller
         if ($course) {
             $module = TrainingModule::where('training_id', $course->id)
                 ->where('module_index', $moduleIndex)
-                ->with('questions')
+                ->with(['questions' => fn ($q) => $q->published()])
                 ->first();
         }
 
@@ -378,16 +378,19 @@ class CourseController extends Controller
             ->orWhere('id', is_numeric($slug) ? (int)$slug : 0)
             ->first();
         $module = $course
-            ? TrainingModule::where('training_id', $course->id)->where('module_index', $moduleIndex)->with('questions')->first()
+            ? TrainingModule::where('training_id', $course->id)->where('module_index', $moduleIndex)->with(['questions' => fn ($q) => $q->published()])->first()
             : null;
 
         if ($module && $module->questions->isNotEmpty()) {
+            // Options are not shuffled here, so option explanations keep their original letters.
             $answerKey = $module->questions->mapWithKeys(fn ($q) => [
-                $q->id => ['correct' => $q->correct_answer, 'explanation' => $q->explanation ?? $defaultExplanation],
+                $q->id => ['correct' => $q->correct_answer, 'feedback' => array_merge($q->feedbackFields(), [
+                    'explanation' => $q->explanation ?? $defaultExplanation,
+                ])],
             ]);
         } else {
             $answerKey = collect(range(1, 30))->mapWithKeys(fn ($i) => [
-                ($moduleIndex * 100) + $i => ['correct' => 'B', 'explanation' => $defaultExplanation],
+                ($moduleIndex * 100) + $i => ['correct' => 'B', 'feedback' => ['explanation' => $defaultExplanation]],
             ]);
         }
 
@@ -417,12 +420,12 @@ class CourseController extends Controller
                 'question_id' => $qId,
                 'selected_option' => $selectedOption,
                 'is_correct' => $isCorrect,
-                'explanation' => $key['explanation']
-            ];
+            ] + $key['feedback'];
         }
 
         $percentageScore = round(($correctCount / max(1, $totalQuestions)) * 100);
-        $passed = ($percentageScore >= 70); // 70% module pass mark
+        $passMark = $course?->module_quiz_pass_mark ?? 70; // configurable per course in Admin
+        $passed = ($percentageScore >= $passMark);
 
         // Save progress to student record if student identified
         $student = $this->resolveStudent($request, $token, $regId);
@@ -430,7 +433,7 @@ class CourseController extends Controller
             ? $this->updateStudentModuleProgress($student, $slug, $moduleIndex, (int) $percentageScore, $passed)
             : null;
 
-        $nextModuleIndex = $moduleIndex < 5 ? $moduleIndex + 1 : null;
+        $nextModuleIndex = $this->nextModuleIndex($course, $moduleIndex);
 
         return response()->json([
             'success' => true,
@@ -438,6 +441,7 @@ class CourseController extends Controller
             'score' => $percentageScore,
             'correct_count' => $correctCount,
             'total_questions' => $totalQuestions,
+            'pass_mark' => $passMark,
             'passed' => $passed,
             'progress_saved' => $moduleProgress !== null,
             'best_score' => $moduleProgress['best_score'] ?? null,
@@ -564,10 +568,11 @@ class CourseController extends Controller
 
     /**
      * Record a module quiz attempt. A module only counts as completed once it is
-     * passed (70%+), the best score is kept, and a later failed attempt never
-     * undoes an earlier pass. Returns the module's updated progress entry.
+     * passed (course pass mark), the best score is kept, and a later failed attempt
+     * never undoes an earlier pass. Returns the module's updated progress entry.
+     * Shared with the mobile module quiz attempts API.
      */
-    protected function updateStudentModuleProgress(Student $student, string $slug, int $moduleIndex, int $score, bool $passed): array
+    public function updateStudentModuleProgress(Student $student, string $slug, int $moduleIndex, int $score, bool $passed): array
     {
         $enrolled = $student->enrolled_courses ?? [];
         $courseIdx = null;
@@ -615,6 +620,11 @@ class CourseController extends Controller
         ];
         $modulesProgress[(string)$moduleIndex] = $entry;
 
+        // Courses with published DB modules (e.g. 12-module curricula) use their real module count.
+        $dbModuleCount = Training::where('slug', $slug)->first()?->modules()->where('is_published', true)->count() ?? 0;
+        if ($dbModuleCount > 0) {
+            $c['total_modules'] = $dbModuleCount;
+        }
         $totalModules = (int)($c['total_modules'] ?? 5) ?: 5;
         $completedCount = collect($modulesProgress)->filter(fn ($m) => $this->isModuleCompleted($m))->count();
 
@@ -628,6 +638,17 @@ class CourseController extends Controller
         $student->save();
 
         return $entry;
+    }
+
+    /** The next published module after $moduleIndex, or null on the last one (default structure: 5 modules). */
+    public function nextModuleIndex(?Training $course, int $moduleIndex): ?int
+    {
+        $indexes = $course ? $course->modules()->where('is_published', true)->pluck('module_index') : collect();
+        if ($indexes->isEmpty()) {
+            return $moduleIndex < 5 ? $moduleIndex + 1 : null;
+        }
+
+        return $indexes->filter(fn ($i) => $i > $moduleIndex)->min();
     }
 
     /**

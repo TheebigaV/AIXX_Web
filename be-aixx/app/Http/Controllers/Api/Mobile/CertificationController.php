@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AssessmentBlueprint;
 use App\Models\CertificateAttempt;
 use App\Models\CertificationAttempt;
+use App\Models\CertificationAttemptGrant;
 use App\Models\CertificationAttemptItem;
 use App\Models\CourseAcknowledgement;
 use App\Models\Student;
@@ -13,6 +14,7 @@ use App\Models\Training;
 use App\Models\TrainingQuestion;
 use App\Services\AiksService;
 use App\Services\LearnerProgressService;
+use App\Services\QuizOptions;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -47,11 +49,13 @@ class CertificationController extends Controller
             'total_questions' => min($blueprint->total_questions, $this->plannedTotal($blueprint, $pool)),
             'blueprint_total_questions' => $blueprint->total_questions,
             'pass_mark' => $blueprint->pass_mark,
+            'max_attempts' => $blueprint->max_attempts,
             'topics' => collect($blueprint->topics)->map(fn ($t) => $t + ['pool_size' => $pool->get($t['module_index'], collect())->count()])->values(),
             'rules' => [
                 'Pass every module quiz and acknowledge the training boundary before starting.',
                 'Unanswered questions count as incorrect. There is no time limit.',
                 'Once you pass, the certification cannot be retaken.',
+                ...($blueprint->max_attempts ? ["You have {$blueprint->max_attempts} attempts. After that, an administrator must grant further attempts."] : []),
                 'Questions are selected per topic to keep topic balance.',
                 'Repeat attempts draw a different question mix where the pool allows.',
                 'Correct answers and explanations are shown after you complete the attempt.',
@@ -96,6 +100,17 @@ class CertificationController extends Controller
             return response()->json(['success' => true, 'resumed' => true, 'data' => $this->presentAttempt($open)], 200);
         }
 
+        if ($eligibility['attempts_remaining'] === 0) {
+            return response()->json([
+                'success' => false,
+                'code' => 'attempt_limit_reached',
+                'message' => 'You have used all your certification attempts. Contact your administrator to request another attempt.',
+                'attempts_used' => $eligibility['attempts_used'],
+                'attempts_allowed' => $eligibility['attempts_allowed'],
+                'attempts_remaining' => 0,
+            ], 403);
+        }
+
         if ($eligibility['modules_completed'] < $eligibility['modules_total']) {
             return response()->json([
                 'success' => false,
@@ -121,14 +136,11 @@ class CertificationController extends Controller
             ]);
 
             foreach ($questions->values() as $i => $q) {
-                $letters = array_slice(['A', 'B', 'C', 'D', 'E', 'F'], 0, count($q->options));
-                $shuffled = $letters;
-                shuffle($shuffled);
                 CertificationAttemptItem::create([
                     'certification_attempt_id' => $attempt->id,
                     'training_question_id' => $q->id,
                     'sort_order' => $i + 1,
-                    'options_mapping' => array_combine($letters, $shuffled), // displayed => original
+                    'options_mapping' => QuizOptions::shuffledMapping($q), // displayed => original
                 ]);
             }
 
@@ -223,8 +235,7 @@ class CertificationController extends Controller
                 $correct = 0;
 
                 foreach ($items as $item) {
-                    $original = $item->selected_option ? ($item->options_mapping[$item->selected_option] ?? null) : null;
-                    $isCorrect = $original !== null && strtoupper($original) === strtoupper((string) $item->question->correct_answer);
+                    $isCorrect = QuizOptions::isCorrect($item->question, $item->options_mapping, $item->selected_option);
                     $item->update(['is_correct' => $isCorrect]);
                     $correct += $isCorrect ? 1 : 0;
 
@@ -279,7 +290,7 @@ class CertificationController extends Controller
     /** Published questions grouped by module_index. */
     protected function pool(Training $training): Collection
     {
-        return TrainingQuestion::whereHas('module', fn ($q) => $q->where('training_id', $training->id)->where('is_published', true))
+        return TrainingQuestion::published()->whereHas('module', fn ($q) => $q->where('training_id', $training->id)->where('is_published', true))
             ->with('module:id,module_index')
             ->get()
             ->groupBy(fn ($q) => $q->module->module_index);
@@ -330,9 +341,12 @@ class CertificationController extends Controller
         $certified = $this->progress->passedCertification($training, $student) !== null;
         $openId = CertificationAttempt::where('student_id', $student->id)->where('training_id', $training->id)->where('status', 'in_progress')->value('id');
 
+        $attempts = $this->attemptAllowance($student, $training);
+
         $blockedReason = match (true) {
             $certified => 'already_certified',
             !$acknowledged => 'acknowledgement_required',
+            $openId === null && $attempts['attempts_remaining'] === 0 => 'attempt_limit_reached',
             $openId === null && $completed < $modules->count() => 'modules_incomplete',
             default => null,
         };
@@ -343,9 +357,27 @@ class CertificationController extends Controller
             'modules_total' => $modules->count(),
             'already_certified' => $certified,
             'in_progress_attempt_id' => $openId,
+        ] + $attempts + [
             'can_start' => $blockedReason === null,
             'blocked_reason' => $blockedReason,
         ];
+    }
+
+    /**
+     * Completed attempts count against the blueprint's max_attempts plus any extra attempts
+     * an admin granted. attempts_allowed / attempts_remaining are null when there is no limit.
+     */
+    protected function attemptAllowance(Student $student, Training $training): array
+    {
+        $used = CertificationAttempt::where('student_id', $student->id)->where('training_id', $training->id)->where('status', 'completed')->count();
+        $max = $training->blueprint?->max_attempts;
+        if (!$max) {
+            return ['attempts_used' => $used, 'attempts_allowed' => null, 'attempts_remaining' => null];
+        }
+
+        $allowed = $max + (int) CertificationAttemptGrant::where('student_id', $student->id)->where('training_id', $training->id)->sum('extra_attempts');
+
+        return ['attempts_used' => $used, 'attempts_allowed' => $allowed, 'attempts_remaining' => max(0, $allowed - $used)];
     }
 
     protected function topicName(?AssessmentBlueprint $blueprint, int $moduleIndex): ?string
@@ -406,33 +438,22 @@ class CertificationController extends Controller
                 'verify_url' => rtrim((string) config('app.frontend_url'), '/') . "/certificate/verify/{$cert->certificate_token}",
                 'verify_api_url' => "/api/certificate/verify/{$cert->certificate_token}",
             ] : null,
-            'questions' => $items->map(function (CertificationAttemptItem $item) {
-                $displayCorrect = array_search(strtoupper((string) $item->question->correct_answer), $item->options_mapping, true) ?: null;
-                return [
-                    'question_id' => $item->training_question_id,
-                    'number' => $item->sort_order,
-                    'module_index' => $item->question->module->module_index,
-                    'question' => $item->question->question,
-                    'options' => $this->displayOptions($item),
-                    'selected_option' => $item->selected_option,
-                    'correct_option' => $displayCorrect,
-                    'is_correct' => (bool) $item->is_correct,
-                    'explanation' => $item->question->explanation,
-                    'competency_tag' => $item->question->competency_tag,
-                ];
-            })->values(),
+            'questions' => $items->map(fn (CertificationAttemptItem $item) => [
+                'question_id' => $item->training_question_id,
+                'number' => $item->sort_order,
+                'module_index' => $item->question->module->module_index,
+                'question' => $item->question->question,
+                'options' => $this->displayOptions($item),
+                'selected_option' => $item->selected_option,
+                'correct_option' => QuizOptions::correctDisplay($item->question, $item->options_mapping),
+                'is_correct' => (bool) $item->is_correct,
+            ] + $item->question->feedbackFields($item->options_mapping))->values(),
         ];
     }
 
     /** Options keyed by displayed letter. */
     protected function displayOptions(CertificationAttemptItem $item): array
     {
-        $options = array_values($item->question->options ?? []);
-        $out = [];
-        foreach ($item->options_mapping as $display => $original) {
-            $out[$display] = $options[ord($original) - ord('A')] ?? null;
-        }
-        ksort($out);
-        return $out;
+        return QuizOptions::display($item->question, $item->options_mapping);
     }
 }

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Mobile\CertificationController;
 use App\Http\Controllers\Api\Mobile\CurriculumController;
 use App\Http\Controllers\Api\Mobile\LearnerProfileController;
 use App\Http\Controllers\Api\Mobile\LearningContentController;
+use App\Http\Controllers\Api\Mobile\ModuleQuizController;
 use App\Http\Controllers\Api\Mobile\AuthController;
 use App\Http\Controllers\Api\Mobile\CertificateController;
 use App\Http\Controllers\Api\Mobile\CourseController;
@@ -125,6 +126,12 @@ Route::middleware('auth:student')->group(function () {
     Route::post('courses/{slug}/modules/{moduleIndex}/steps/{step}/complete', [CurriculumController::class, 'completeStep'])
         ->whereNumber('moduleIndex');
     Route::post('questions/{id}/feedback', [LearningContentController::class, 'questionFeedback'])->whereNumber('id');
+
+    // 10b. Module quiz attempts — a subset of the module bank per attempt, least-seen questions first
+    Route::post('courses/{slug}/modules/{moduleIndex}/quiz/attempts', [ModuleQuizController::class, 'start'])->whereNumber('moduleIndex');
+    Route::get('courses/{slug}/modules/{moduleIndex}/quiz/attempts', [ModuleQuizController::class, 'index'])->whereNumber('moduleIndex');
+    Route::get('module-quiz/attempts/{id}', [ModuleQuizController::class, 'show'])->whereNumber('id');
+    Route::post('module-quiz/attempts/{id}/submit', [ModuleQuizController::class, 'submit'])->whereNumber('id');
 
     // 11. Certification assessment (blueprint-driven, topic-balanced)
     Route::post('courses/{slug}/certification/attempts', [CertificationController::class, 'start']);

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssessmentBlueprint;
+use App\Models\CertificationAttempt;
+use App\Models\CertificationAttemptGrant;
 use App\Models\CourseProfile;
 use App\Models\KnowledgeCheck;
 use App\Models\ModuleContent;
@@ -32,7 +34,7 @@ class CurriculumContentController extends Controller
         return response()->json(['success' => true, 'data' => $blueprint ? $this->blueprintPayload($training, $blueprint) : null]);
     }
 
-    /** PUT /api/admin/trainings/{id}/blueprint — Create or replace (pass_mark, total_questions, topics). */
+    /** PUT /api/admin/trainings/{id}/blueprint — Create or replace (pass_mark, max_attempts, total_questions, topics). */
     public function updateBlueprint(int $id, Request $request): JsonResponse
     {
         $training = Training::findOrFail($id);
@@ -42,6 +44,7 @@ class CurriculumContentController extends Controller
         $data = $request->validate([
             'total_questions' => [$req, 'integer', 'min:1', 'max:500'],
             'pass_mark' => [$req, 'integer', 'min:1', 'max:100'],
+            'max_attempts' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'], // null = unlimited
             'topics' => [$req, 'array', 'min:1'],
             'topics.*.module_index' => 'required|integer|min:1|distinct',
             'topics.*.topic' => 'required|string|max:255',
@@ -58,6 +61,7 @@ class CurriculumContentController extends Controller
         $blueprint = AssessmentBlueprint::updateOrCreate(['training_id' => $training->id], [
             'total_questions' => $total,
             'pass_mark' => $data['pass_mark'] ?? $existing->pass_mark,
+            'max_attempts' => array_key_exists('max_attempts', $data) ? $data['max_attempts'] : $existing?->max_attempts,
             'topics' => $topics->map(fn ($t) => [
                 'module_index' => (int) $t['module_index'],
                 'topic' => $t['topic'],
@@ -67,6 +71,81 @@ class CurriculumContentController extends Controller
         ]);
 
         return response()->json(['success' => true, 'data' => $this->blueprintPayload($training, $blueprint)]);
+    }
+
+    // ---- Module quiz settings ----------------------------------------
+
+    /** GET /api/admin/trainings/{id}/module-quiz-settings */
+    public function showModuleQuizSettings(int $id): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $this->moduleQuizSettingsPayload(Training::findOrFail($id))]);
+    }
+
+    /**
+     * PUT /api/admin/trainings/{id}/module-quiz-settings — questions_per_attempt (null = whole bank)
+     * and pass_mark for every module quiz of the course.
+     */
+    public function updateModuleQuizSettings(int $id, Request $request): JsonResponse
+    {
+        $training = Training::findOrFail($id);
+        $data = $request->validate([
+            'questions_per_attempt' => 'sometimes|nullable|integer|min:1|max:200',
+            'pass_mark' => 'sometimes|integer|min:1|max:100',
+        ]);
+
+        if (array_key_exists('questions_per_attempt', $data)) {
+            $training->module_quiz_question_count = $data['questions_per_attempt'];
+        }
+        if (array_key_exists('pass_mark', $data)) {
+            $training->module_quiz_pass_mark = $data['pass_mark'];
+        }
+        $training->save();
+
+        return response()->json(['success' => true, 'data' => $this->moduleQuizSettingsPayload($training)]);
+    }
+
+    // ---- Certification attempt grants ---------------------------------
+
+    /** GET /api/admin/trainings/{id}/certification-attempt-grants?student_id= */
+    public function attemptGrants(int $id, Request $request): JsonResponse
+    {
+        $training = Training::findOrFail($id);
+        $grants = CertificationAttemptGrant::where('training_id', $training->id)
+            ->when($request->filled('student_id'), fn ($q) => $q->where('student_id', $request->integer('student_id')))
+            ->with('student:id,full_name,registration_id')
+            ->latest('id')
+            ->get();
+
+        return response()->json(['success' => true, 'count' => $grants->count(), 'data' => $grants]);
+    }
+
+    /**
+     * POST /api/admin/trainings/{id}/certification-attempt-grants — Give a learner extra certification
+     * attempts after the limit is reached: {student_id, extra_attempts, reason}. Each grant is kept as an audit record.
+     */
+    public function grantAttempts(int $id, Request $request): JsonResponse
+    {
+        $training = Training::findOrFail($id);
+        $data = $request->validate([
+            'student_id' => 'required|integer|exists:students,id',
+            'extra_attempts' => 'required|integer|min:1|max:10',
+            'reason' => 'required|string|max:2000',
+        ]);
+
+        $grant = CertificationAttemptGrant::create($data + [
+            'training_id' => $training->id,
+            'granted_by' => $request->user()?->id,
+        ]);
+
+        $max = $training->blueprint?->max_attempts;
+        $used = CertificationAttempt::where('student_id', $data['student_id'])->where('training_id', $training->id)->where('status', 'completed')->count();
+        $allowed = $max ? $max + (int) CertificationAttemptGrant::where('student_id', $data['student_id'])->where('training_id', $training->id)->sum('extra_attempts') : null;
+
+        return response()->json(['success' => true, 'data' => $grant, 'attempts' => [
+            'attempts_used' => $used,
+            'attempts_allowed' => $allowed,
+            'attempts_remaining' => $allowed === null ? null : max(0, $allowed - $used),
+        ]], 201);
     }
 
     // ---- Course profile ---------------------------------------------
@@ -209,17 +288,30 @@ class CurriculumContentController extends Controller
 
     protected function blueprintPayload(Training $training, AssessmentBlueprint $blueprint): array
     {
-        $pool = $training->modules()->where('is_published', true)->withCount('questions')->pluck('questions_count', 'module_index');
+        $pool = $training->modules()->where('is_published', true)->withCount(['questions' => fn ($q) => $q->published()])->pluck('questions_count', 'module_index');
 
         return [
             'training_id' => $training->id,
             'total_questions' => $blueprint->total_questions,
             'pass_mark' => $blueprint->pass_mark,
+            'max_attempts' => $blueprint->max_attempts,
             'topics' => collect($blueprint->topics)->map(fn ($t) => $t + [
                 'pool_size' => (int) ($pool[$t['module_index']] ?? 0),
                 'pool_short' => ($pool[$t['module_index']] ?? 0) < $t['min'],
             ])->values(),
             'max_possible_questions' => collect($blueprint->topics)->sum(fn ($t) => min($t['max'], (int) ($pool[$t['module_index']] ?? 0))),
+        ];
+    }
+
+    protected function moduleQuizSettingsPayload(Training $training): array
+    {
+        return [
+            'training_id' => $training->id,
+            'questions_per_attempt' => $training->module_quiz_question_count,
+            'pass_mark' => $training->module_quiz_pass_mark ?? 70,
+            'bank_sizes' => $training->modules()->where('is_published', true)->orderBy('module_index')
+                ->withCount(['questions' => fn ($q) => $q->published()])->get()
+                ->map(fn ($m) => ['module_index' => $m->module_index, 'published_questions' => $m->questions_count])->values(),
         ];
     }
 }

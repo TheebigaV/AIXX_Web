@@ -10,6 +10,7 @@ class AssessmentBlueprint extends Model
         'training_id',
         'total_questions',
         'pass_mark',
+        'max_attempts',
         'topics',
     ];
 
@@ -17,6 +18,7 @@ class AssessmentBlueprint extends Model
         'topics' => 'array',
         'total_questions' => 'integer',
         'pass_mark' => 'integer',
+        'max_attempts' => 'integer',
     ];
 
     public function training()
