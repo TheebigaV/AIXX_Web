@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\AiGenerationRun;
+use App\Services\ModuleCreator\ContentGenerator;
 use App\Services\ModuleCreator\QuestionGenerator;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -26,12 +27,14 @@ class RunAiGeneration implements ShouldQueue
     {
     }
 
-    public function handle(QuestionGenerator $generator): void
+    public function handle(QuestionGenerator $questions, ContentGenerator $content): void
     {
         $run = AiGenerationRun::find($this->runId);
-        if ($run && $run->status === 'queued') {
-            $generator->execute($run);
+        if (!$run || $run->status !== 'queued') {
+            return;
         }
+
+        in_array($run->kind, AiGenerationRun::CONTENT_KINDS, true) ? $content->execute($run) : $questions->execute($run);
     }
 
     public function failed(\Throwable $e): void

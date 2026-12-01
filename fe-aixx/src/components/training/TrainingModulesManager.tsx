@@ -5,6 +5,7 @@ import { FaPlus, FaTrash, FaSave, FaSpinner, FaChevronDown, FaChevronUp, FaBookO
 import { api } from '@/lib/api';
 
 interface Question {
+  id?: number;
   question: string;
   options: { A: string; B: string; C: string; D: string };
   correct_answer: string;
@@ -35,7 +36,16 @@ export const TrainingModulesManager = ({ trainingId }: { trainingId: string }) =
     try {
       const response = await api.get(`/api/admin/training-modules?training_id=${trainingId}`);
       if (response.data && response.data.length > 0) {
-        setModules(response.data);
+        // The API stores options as a list; the editor works with A-D keys.
+        setModules(response.data.map((m: Module) => ({
+          ...m,
+          questions: (m.questions ?? []).map((q) => ({
+            ...q,
+            options: Array.isArray(q.options)
+              ? { A: q.options[0] ?? '', B: q.options[1] ?? '', C: q.options[2] ?? '', D: q.options[3] ?? '' }
+              : q.options,
+          })),
+        })));
       } else {
         // Default empty module
         addModule();
@@ -125,15 +135,21 @@ export const TrainingModulesManager = ({ trainingId }: { trainingId: string }) =
   const saveAll = async () => {
     setSaving(true);
     try {
-      // Save modules sequentially
+      // Save modules sequentially. Questions are synced by id: answered questions become new
+      // versions instead of being overwritten, and questions under AI review are left alone.
+      const notes: string[] = [];
       for (const module of modules) {
         if (module.id) {
-          await api.put(`/api/admin/training-modules/${module.id}`, module);
+          const res = await api.put(`/api/admin/training-modules/${module.id}`, module);
+          const sync = res.data?.question_sync;
+          if (sync?.versioned) notes.push(`Module ${module.module_index}: ${sync.versioned} answered question(s) saved as new versions; the old wording stays in learners' results.`);
+          if (sync?.archived) notes.push(`Module ${module.module_index}: ${sync.archived} answered question(s) archived instead of deleted.`);
+          if (sync?.skipped?.length) notes.push(`Module ${module.module_index}: ${sync.skipped.length} reviewed question(s) were not changed; edit them in Module Creator > Question Review.`);
         } else {
           await api.post('/api/admin/training-modules', { ...module, training_id: trainingId });
         }
       }
-      alert('Modules and Questions saved successfully!');
+      alert(['Modules and Questions saved successfully!', ...notes].join('\n\n'));
       fetchModules(); // Refresh
     } catch (error) {
       console.error('Failed to save modules:', error);

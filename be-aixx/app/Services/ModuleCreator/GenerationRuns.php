@@ -4,6 +4,7 @@ namespace App\Services\ModuleCreator;
 
 use App\Jobs\RunAiGeneration;
 use App\Models\AiGenerationRun;
+use App\Models\ContentDraft;
 use App\Models\TrainingModule;
 use App\Models\TrainingQuestion;
 use App\Models\User;
@@ -16,7 +17,7 @@ class GenerationRuns
     {
     }
 
-    public function queue(TrainingModule $module, ?User $user, string $kind, int $count, array $options = [], ?string $providerName = null, ?TrainingQuestion $question = null): AiGenerationRun
+    public function queue(TrainingModule $module, ?User $user, string $kind, int $count, array $options = [], ?string $providerName = null, ?TrainingQuestion $question = null, ?ContentDraft $draft = null): AiGenerationRun
     {
         $provider = $this->ai->resolve($providerName);
         if (!$provider) {
@@ -43,10 +44,11 @@ class GenerationRuns
             'training_id' => $module->training_id,
             'training_module_id' => $module->id,
             'training_question_id' => $question?->id,
+            'content_draft_id' => $draft?->id,
             'ai_provider_id' => $provider->id,
             'provider' => $provider->name,
             'model' => $provider->model,
-            'prompt_version' => QuestionGenerator::PROMPT_VERSION,
+            'prompt_version' => in_array($kind, AiGenerationRun::CONTENT_KINDS, true) ? ContentGenerator::PROMPT_VERSION : QuestionGenerator::PROMPT_VERSION,
             'status' => 'queued',
             'requested_count' => $count,
             'options' => $options ?: null,

@@ -27,6 +27,7 @@ class ImportCurriculumMcqs extends Command
         {file : Path to the CSV file}
         {--course=aircraft-load-control-level-1 : Course slug}
         {--status=published : Status for newly created questions: draft (enters SME level 1 review) or published}
+        {--bank=module : Question bank: module (module quizzes) or certification (final exam bank)}
         {--dry-run : Validate and show what would change without saving}';
 
     protected $description = 'Create or update a course\'s MCQ bank from a CSV file';
@@ -49,6 +50,12 @@ class ImportCurriculumMcqs extends Command
             return self::FAILURE;
         }
 
+        $bank = (string) $this->option('bank');
+        if (!in_array($bank, ['module', 'certification'], true)) {
+            $this->error("Invalid --bank '{$bank}'. Use module or certification.");
+            return self::FAILURE;
+        }
+
         try {
             $rows = $this->readRows((string) $this->argument('file'));
         } catch (\RuntimeException $e) {
@@ -56,7 +63,8 @@ class ImportCurriculumMcqs extends Command
             return self::FAILURE;
         }
 
-        $modules = $training->modules()->with(['questions' => fn ($q) => $q->orderBy('id')])->get()->keyBy('module_index');
+        // Only questions of the chosen bank are matched, updated or reported as missing.
+        $modules = $training->modules()->with(['questions' => fn ($q) => $q->where('bank', $bank)->orderBy('id')])->get()->keyBy('module_index');
         $errors = [];
         $plan = [];
         $claimed = [];
@@ -154,11 +162,11 @@ class ImportCurriculumMcqs extends Command
             return self::SUCCESS;
         }
 
-        DB::transaction(function () use ($plan, $status) {
+        DB::transaction(function () use ($plan, $status, $bank) {
             foreach ($plan as $p) {
                 $p['question']
                     ? $p['question']->update($p['values'])
-                    : TrainingQuestion::create($p['values'] + ['training_module_id' => $p['module']->id, 'status' => $status, 'review_stage' => $status === 'draft' ? 'sme1' : null, 'source' => 'import']);
+                    : TrainingQuestion::create($p['values'] + ['training_module_id' => $p['module']->id, 'bank' => $bank, 'status' => $status, 'review_stage' => $status === 'draft' ? 'sme1' : null, 'source' => 'import']);
             }
         });
 

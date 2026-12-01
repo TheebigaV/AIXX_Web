@@ -9,12 +9,18 @@ class AiGenerationRun extends Model
 {
     public const KIND_MODULE_MCQS = 'module_mcqs';
     public const KIND_REGENERATION = 'question_regeneration';
+    public const KIND_LESSON = 'lesson_content';
+    public const KIND_KNOWLEDGE_CHECKS = 'knowledge_checks';
+    public const KIND_CONTENT_REGENERATION = 'content_regeneration';
+
+    public const CONTENT_KINDS = [self::KIND_LESSON, self::KIND_KNOWLEDGE_CHECKS, self::KIND_CONTENT_REGENERATION];
 
     protected $fillable = [
         'kind',
         'training_id',
         'training_module_id',
         'training_question_id',
+        'content_draft_id',
         'ai_provider_id',
         'provider',
         'model',
@@ -60,6 +66,11 @@ class AiGenerationRun extends Model
     public function aiProvider()
     {
         return $this->belongsTo(AiProvider::class);
+    }
+
+    public function contentDrafts()
+    {
+        return $this->hasMany(ContentDraft::class);
     }
 
     public function questions()

@@ -60,6 +60,7 @@ class ModuleCreatorController extends Controller
             'difficulty.hard' => 'required_with:difficulty|integer|min:0',
             'instructions' => 'nullable|string|max:2000',
             'provider' => 'nullable|string|max:50',
+            'bank' => 'sometimes|in:module,certification',
         ]);
         if (isset($data['difficulty']) && array_sum($data['difficulty']) !== (int) $data['count']) {
             return response()->json(['success' => false, 'message' => 'The difficulty mix must add up to count.'], 422);
@@ -68,6 +69,7 @@ class ModuleCreatorController extends Controller
         $run = $this->runs->queue($module, $user, AiGenerationRun::KIND_MODULE_MCQS, (int) $data['count'], array_filter([
             'difficulty' => $data['difficulty'] ?? null,
             'instructions' => $data['instructions'] ?? null,
+            'bank' => $data['bank'] ?? 'module',
         ]), $data['provider'] ?? null);
 
         return response()->json(['success' => true, 'data' => $this->runPayload($run->fresh())], 202);
@@ -99,7 +101,8 @@ class ModuleCreatorController extends Controller
 
         return response()->json(['success' => true, 'data' => $this->runPayload($run) + [
             'rejected_items' => $run->rejected_items ?? [],
-            'questions' => $run->questions()->get(['id', 'question', 'status', 'review_stage', 'difficulty']),
+            'questions' => $run->questions()->get(['id', 'bank', 'question', 'status', 'review_stage', 'difficulty']),
+            'content_drafts' => $run->contentDrafts()->get(['id', 'kind', 'lang', 'status', 'review_stage']),
         ]]);
     }
 
