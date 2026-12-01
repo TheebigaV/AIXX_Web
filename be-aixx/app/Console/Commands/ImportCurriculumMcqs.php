@@ -26,7 +26,7 @@ class ImportCurriculumMcqs extends Command
     protected $signature = 'curriculum:import-mcqs
         {file : Path to the CSV file}
         {--course=aircraft-load-control-level-1 : Course slug}
-        {--status=published : Status for newly created questions (draft, in_review, approved, published)}
+        {--status=published : Status for newly created questions: draft (enters SME level 1 review) or published}
         {--dry-run : Validate and show what would change without saving}';
 
     protected $description = 'Create or update a course\'s MCQ bank from a CSV file';
@@ -44,8 +44,8 @@ class ImportCurriculumMcqs extends Command
         }
 
         $status = (string) $this->option('status');
-        if (!in_array($status, ['draft', 'in_review', 'approved', 'published'], true)) {
-            $this->error("Invalid --status '{$status}'. Use draft, in_review, approved or published.");
+        if (!in_array($status, ['draft', 'published'], true)) {
+            $this->error("Invalid --status '{$status}'. Use draft or published.");
             return self::FAILURE;
         }
 
@@ -158,7 +158,7 @@ class ImportCurriculumMcqs extends Command
             foreach ($plan as $p) {
                 $p['question']
                     ? $p['question']->update($p['values'])
-                    : TrainingQuestion::create($p['values'] + ['training_module_id' => $p['module']->id, 'status' => $status, 'source' => 'import']);
+                    : TrainingQuestion::create($p['values'] + ['training_module_id' => $p['module']->id, 'status' => $status, 'review_stage' => $status === 'draft' ? 'sme1' : null, 'source' => 'import']);
             }
         });
 

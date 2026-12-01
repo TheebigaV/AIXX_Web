@@ -25,6 +25,7 @@ class DatabaseSeeder extends Seeder
             SettingsTableSeeder::class,
             AiTrainingSeeder::class,
             CertificateQuestionsSeeder::class,
+            CurriculumGovernanceSeeder::class,
         ]);
     }
 }

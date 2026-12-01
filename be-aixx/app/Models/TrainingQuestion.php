@@ -22,7 +22,9 @@ class TrainingQuestion extends Model
         'difficulty',
         'question_references',
         'status',
+        'review_stage',
         'source',
+        'ai_generation_run_id',
     ];
 
     protected $casts = [
@@ -34,6 +36,16 @@ class TrainingQuestion extends Model
     public function module()
     {
         return $this->belongsTo(TrainingModule::class, 'training_module_id');
+    }
+
+    public function reviews()
+    {
+        return $this->hasMany(QuestionReview::class)->orderBy('id');
+    }
+
+    public function generationRun()
+    {
+        return $this->belongsTo(AiGenerationRun::class, 'ai_generation_run_id');
     }
 
     /** Only published questions are ever served to learners. */
