@@ -45,8 +45,12 @@ class CurriculumContentController extends Controller
             'total_questions' => [$req, 'integer', 'min:1', 'max:500'],
             'pass_mark' => [$req, 'integer', 'min:1', 'max:100'],
             'max_attempts' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:50'], // null = unlimited
+            'question_source' => ['sometimes', 'in:module_bank,certification_bank'],
+            'group_by' => ['sometimes', 'in:module,competency'],
             'topics' => [$req, 'array', 'min:1'],
-            'topics.*.module_index' => 'required|integer|min:1|distinct',
+            'topics.*.module_index' => 'nullable|integer|min:1',
+            'topics.*.competency_tag' => 'nullable|string|max:255',
+            'topics.*.competency_area' => 'nullable|string|max:255',
             'topics.*.topic' => 'required|string|max:255',
             'topics.*.min' => 'required|integer|min:0',
             'topics.*.max' => 'required|integer|gte:topics.*.min',
@@ -54,6 +58,12 @@ class CurriculumContentController extends Controller
 
         $topics = collect($data['topics'] ?? $existing->topics);
         $total = $data['total_questions'] ?? $existing->total_questions;
+        $groupBy = $data['group_by'] ?? $existing?->group_by ?? 'module';
+        $keyField = $groupBy === 'competency' ? 'competency_tag' : 'module_index';
+        $keys = $topics->pluck($keyField);
+        if ($keys->contains(fn ($k) => $k === null || $k === '') || $keys->unique()->count() !== $keys->count()) {
+            return response()->json(['success' => false, 'message' => "Every topic needs a distinct {$keyField} when grouping by {$groupBy}."], 422);
+        }
         if ($topics->sum('min') > $total) {
             return response()->json(['success' => false, 'message' => 'The sum of topic minimums exceeds total_questions.'], 422);
         }
@@ -62,12 +72,16 @@ class CurriculumContentController extends Controller
             'total_questions' => $total,
             'pass_mark' => $data['pass_mark'] ?? $existing->pass_mark,
             'max_attempts' => array_key_exists('max_attempts', $data) ? $data['max_attempts'] : $existing?->max_attempts,
-            'topics' => $topics->map(fn ($t) => [
-                'module_index' => (int) $t['module_index'],
+            'question_source' => $data['question_source'] ?? $existing?->question_source ?? 'module_bank',
+            'group_by' => $groupBy,
+            'topics' => $topics->map(fn ($t) => array_filter([
+                'module_index' => isset($t['module_index']) ? (int) $t['module_index'] : null,
+                'competency_tag' => $t['competency_tag'] ?? null,
+                'competency_area' => $t['competency_area'] ?? null,
                 'topic' => $t['topic'],
                 'min' => (int) $t['min'],
                 'max' => (int) $t['max'],
-            ])->values()->all(),
+            ], fn ($v) => $v !== null))->values()->all(),
         ]);
 
         return response()->json(['success' => true, 'data' => $this->blueprintPayload($training, $blueprint)]);
@@ -288,18 +302,25 @@ class CurriculumContentController extends Controller
 
     protected function blueprintPayload(Training $training, AssessmentBlueprint $blueprint): array
     {
-        $pool = $training->modules()->where('is_published', true)->withCount(['questions' => fn ($q) => $q->published()])->pluck('questions_count', 'module_index');
+        $pool = \App\Models\TrainingQuestion::published()->where('bank', $blueprint->bank())
+            ->whereHas('module', fn ($q) => $q->where('training_id', $training->id)->where('is_published', true))
+            ->with('module:id,module_index')->get()
+            ->countBy(fn ($q) => $blueprint->questionKey($q));
+        $size = fn ($t) => (int) ($pool[$blueprint->topicKey($t)] ?? 0);
 
         return [
             'training_id' => $training->id,
             'total_questions' => $blueprint->total_questions,
             'pass_mark' => $blueprint->pass_mark,
             'max_attempts' => $blueprint->max_attempts,
+            'question_source' => $blueprint->question_source ?? 'module_bank',
+            'group_by' => $blueprint->group_by ?? 'module',
+            'bank_size' => $pool->sum(),
             'topics' => collect($blueprint->topics)->map(fn ($t) => $t + [
-                'pool_size' => (int) ($pool[$t['module_index']] ?? 0),
-                'pool_short' => ($pool[$t['module_index']] ?? 0) < $t['min'],
+                'pool_size' => $size($t),
+                'pool_short' => $size($t) < $t['min'],
             ])->values(),
-            'max_possible_questions' => collect($blueprint->topics)->sum(fn ($t) => min($t['max'], (int) ($pool[$t['module_index']] ?? 0))),
+            'max_possible_questions' => collect($blueprint->topics)->sum(fn ($t) => min($t['max'], $size($t))),
         ];
     }
 
@@ -310,7 +331,7 @@ class CurriculumContentController extends Controller
             'questions_per_attempt' => $training->module_quiz_question_count,
             'pass_mark' => $training->module_quiz_pass_mark ?? 70,
             'bank_sizes' => $training->modules()->where('is_published', true)->orderBy('module_index')
-                ->withCount(['questions' => fn ($q) => $q->published()])->get()
+                ->withCount(['questions' => fn ($q) => $q->moduleQuiz()])->get()
                 ->map(fn ($m) => ['module_index' => $m->module_index, 'published_questions' => $m->questions_count])->values(),
         ];
     }

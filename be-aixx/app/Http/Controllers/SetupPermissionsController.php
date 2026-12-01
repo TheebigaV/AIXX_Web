@@ -31,6 +31,9 @@ class SetupPermissionsController extends Controller
             Permission::updateOrCreate(['name' => $permission]);
         }
 
+        // Module Creator permissions and governance roles (SME, ECS, content release, AI admin)
+        (new \Database\Seeders\CurriculumGovernanceSeeder())->run();
+
         // Create Super Admin role
         $role = Role::updateOrCreate(['name' => 'Super Admin']);
         $role->givePermissionTo(Permission::all());

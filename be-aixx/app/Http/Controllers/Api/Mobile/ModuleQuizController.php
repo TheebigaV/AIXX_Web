@@ -120,7 +120,7 @@ class ModuleQuizController extends Controller
         }
 
         $validated = $request->validate([
-            'answers' => 'required|array',
+            'answers' => 'present|array', // may be empty: unanswered questions count as wrong
             'answers.*' => 'nullable|string|in:A,B,C,D,E,F,a,b,c,d,e,f',
         ]);
 
@@ -169,7 +169,7 @@ class ModuleQuizController extends Controller
      */
     protected function selectQuestions(Student $student, Training $training, TrainingModule $module): Collection
     {
-        $pool = TrainingQuestion::published()->where('training_module_id', $module->id)->get();
+        $pool = TrainingQuestion::moduleQuiz()->where('training_module_id', $module->id)->get();
         $count = $training->module_quiz_question_count ? min($training->module_quiz_question_count, $pool->count()) : $pool->count();
 
         $seen = ModuleQuizAttemptItem::whereHas('attempt', fn ($q) => $q->where('student_id', $student->id)->where('training_module_id', $module->id))
@@ -209,7 +209,7 @@ class ModuleQuizController extends Controller
         $items = $attempt->items()->with('question')->orderBy('sort_order')->get();
 
         return $this->summary($attempt) + [
-            'bank_size' => TrainingQuestion::published()->where('training_module_id', $attempt->training_module_id)->count(),
+            'bank_size' => TrainingQuestion::moduleQuiz()->where('training_module_id', $attempt->training_module_id)->count(),
             'questions' => $items->map(fn (ModuleQuizAttemptItem $item) => [
                 'question_id' => $item->training_question_id,
                 'number' => $item->sort_order,
