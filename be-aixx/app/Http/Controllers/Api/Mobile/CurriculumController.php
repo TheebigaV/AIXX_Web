@@ -140,6 +140,7 @@ class CurriculumController extends Controller
                 'summary' => $content->summary ?? [],
                 'steps' => $student ? $this->steps($student, $training, $module) : null,
                 'quiz_url' => "/api/courses/{$training->slug}/modules/{$moduleIndex}",
+                'quiz_attempts_url' => "/api/courses/{$training->slug}/modules/{$moduleIndex}/quiz/attempts",
                 'previous_module' => $moduleIndex > 1 ? $moduleIndex - 1 : null,
                 'next_module' => $moduleIndex < $lastIndex ? $moduleIndex + 1 : null,
             ],

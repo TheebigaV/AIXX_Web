@@ -47,6 +47,7 @@
   "blueprint": {
     "total_questions": 50,
     "pass_mark": 70,
+    "max_attempts": 3,
     "topics": [
       {
         "module_index": 1,
