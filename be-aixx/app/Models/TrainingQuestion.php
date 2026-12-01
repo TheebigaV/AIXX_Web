@@ -11,8 +11,11 @@ class TrainingQuestion extends Model
 
     public const DIFFICULTIES = ['easy', 'medium', 'hard'];
 
+    public const BANKS = ['module', 'certification'];
+
     protected $fillable = [
         'training_module_id',
+        'bank',
         'question',
         'options',
         'correct_answer',
@@ -25,6 +28,8 @@ class TrainingQuestion extends Model
         'review_stage',
         'source',
         'ai_generation_run_id',
+        'version',
+        'supersedes_id',
     ];
 
     protected $casts = [
@@ -48,10 +53,21 @@ class TrainingQuestion extends Model
         return $this->belongsTo(AiGenerationRun::class, 'ai_generation_run_id');
     }
 
+    public function supersedes()
+    {
+        return $this->belongsTo(self::class, 'supersedes_id');
+    }
+
     /** Only published questions are ever served to learners. */
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published');
+    }
+
+    /** Published questions of the module quiz bank (module quizzes, legacy quiz endpoints). */
+    public function scopeModuleQuiz(Builder $query): Builder
+    {
+        return $query->where('status', 'published')->where('bank', 'module');
     }
 
     /**

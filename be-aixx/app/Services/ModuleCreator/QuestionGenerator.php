@@ -183,6 +183,9 @@ class QuestionGenerator
         $mix = $this->difficultyMix($count, $options['difficulty'] ?? null);
         $task = "=== TASK ===\nWrite {$count} new questions for this module: {$mix['easy']} easy, {$mix['medium']} medium, {$mix['hard']} hard."
             . ' Cover different objectives and sections.'
+            . (($options['bank'] ?? 'module') === 'certification'
+                ? ' These are for the final certification exam: prefer applied, scenario-based questions that test understanding rather than recall.'
+                : '')
             . (!empty($options['instructions']) ? "\nAdditional instructions from the curriculum team: {$options['instructions']}" : '');
 
         return new AiRequest($this->system(), $this->shared($context, $existing) . "\n\n" . $task, $this->schema());
@@ -353,6 +356,7 @@ class QuestionGenerator
     {
         $question = TrainingQuestion::create($values + [
             'training_module_id' => $module->id,
+            'bank' => $run->options['bank'] ?? 'module',
             'status' => 'draft',
             'review_stage' => 'sme1',
             'source' => 'ai',

@@ -30,6 +30,7 @@ use App\Http\Controllers\Admin\LearningAssignmentController;
 use App\Http\Controllers\Admin\QuestionQualityController;
 use App\Http\Controllers\Admin\ModuleCreatorController;
 use App\Http\Controllers\Admin\QuestionReviewController;
+use App\Http\Controllers\Admin\ContentDraftController;
 
 
 
@@ -175,6 +176,13 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('training-questions/{id}/review', [QuestionReviewController::class, 'review'])->whereNumber('id');
         Route::post('training-questions/{id}/publish', [QuestionReviewController::class, 'publish'])->whereNumber('id');
         Route::post('training-questions/{id}/archive', [QuestionReviewController::class, 'archive'])->whereNumber('id');
+        Route::post('training-questions/{id}/new-version', [QuestionReviewController::class, 'newVersion'])->whereNumber('id');
+        Route::post('training-modules/{id}/ai-generate-content', [ContentDraftController::class, 'generate'])->whereNumber('id');
+        Route::get('content-drafts', [ContentDraftController::class, 'index']);
+        Route::get('content-drafts/{id}', [ContentDraftController::class, 'show'])->whereNumber('id');
+        Route::put('content-drafts/{id}', [ContentDraftController::class, 'update'])->whereNumber('id');
+        Route::post('content-drafts/{id}/review', [ContentDraftController::class, 'review'])->whereNumber('id');
+        Route::post('content-drafts/{id}/publish', [ContentDraftController::class, 'publish'])->whereNumber('id');
         Route::post('training-modules/{id}/publish-approved', [QuestionReviewController::class, 'publishApproved'])->whereNumber('id');
 
         // Payments reconciliation

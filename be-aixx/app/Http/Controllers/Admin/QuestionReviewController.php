@@ -40,6 +40,7 @@ class QuestionReviewController extends Controller
             ->when($request->filled('training_id'), fn ($q) => $q->whereHas('module', fn ($m) => $m->where('training_id', $request->integer('training_id'))))
             ->when($request->filled('module_id'), fn ($q) => $q->where('training_module_id', $request->integer('module_id')))
             ->when($request->filled('source'), fn ($q) => $q->where('source', $request->query('source')))
+            ->when($request->filled('bank'), fn ($q) => $q->where('bank', $request->query('bank')))
             ->when($request->filled('run_id'), fn ($q) => $q->where('ai_generation_run_id', $request->integer('run_id')))
             ->when($request->filled('stage'), fn ($q) => $request->query('stage') === 'sme1'
                 ? $q->where(fn ($w) => $w->where('review_stage', 'sme1')->orWhere(fn ($d) => $d->where('status', 'draft')->whereNull('review_stage')))
@@ -73,6 +74,30 @@ class QuestionReviewController extends Controller
     {
         $user = $this->reviewer($request);
         $q = TrainingQuestion::findOrFail($id);
+        [$values, $comment] = $this->editValues($request, $q);
+        $q = $this->workflow->edit($q, $user, $values, $comment);
+
+        return response()->json(['success' => true, 'data' => $this->payload($q, $user, true)]);
+    }
+
+    /**
+     * POST /api/admin/training-questions/{id}/new-version — Change a published question: creates a draft
+     * version (same body as PUT, all fields optional) that goes through full review and replaces the
+     * published one when released. The published version stays live meanwhile.
+     */
+    public function newVersion(int $id, Request $request): JsonResponse
+    {
+        $user = $this->reviewer($request);
+        $q = TrainingQuestion::findOrFail($id);
+        [$values, $comment] = $this->editValues($request, $q);
+        $copy = $this->workflow->newVersion($q, $user, $values, $comment);
+
+        return response()->json(['success' => true, 'data' => $this->payload($copy, $user, true)], 201);
+    }
+
+    /** @return array{0: array, 1: ?string} validated question values and the reviewer comment */
+    protected function editValues(Request $request, TrainingQuestion $q): array
+    {
         $optionCount = count($request->input('options', $q->options ?? []));
         $letters = array_slice(['A', 'B', 'C', 'D', 'E', 'F'], 0, max(2, $optionCount));
 
@@ -93,10 +118,10 @@ class QuestionReviewController extends Controller
             'comment' => 'nullable|string|max:2000',
         ]);
         if (isset($data['option_explanations']) && array_diff(array_keys($data['option_explanations']), $letters)) {
-            return response()->json(['success' => false, 'message' => 'option_explanations keys must be option letters (' . implode(', ', $letters) . ').'], 422);
+            throw new ModuleCreatorException('invalid_option_explanations', 'option_explanations keys must be option letters (' . implode(', ', $letters) . ').', 422);
         }
         if (!isset($data['correct_answer']) && isset($data['options']) && !in_array($q->correct_answer, $letters, true)) {
-            return response()->json(['success' => false, 'message' => 'The current correct_answer no longer points to an option; send correct_answer too.'], 422);
+            throw new ModuleCreatorException('correct_answer_required', 'The current correct_answer no longer points to an option; send correct_answer too.', 422);
         }
 
         $values = collect($data)->except(['comment', 'references'])->all();
@@ -108,9 +133,7 @@ class QuestionReviewController extends Controller
                 : collect($data['references'])->map(fn ($r) => array_filter(['title' => $r['title'], 'section' => $r['section'] ?? null, 'url' => $r['url'] ?? null]))->values()->all();
         }
 
-        $q = $this->workflow->edit($q, $user, $values, $data['comment'] ?? null);
-
-        return response()->json(['success' => true, 'data' => $this->payload($q, $user, true)]);
+        return [$values, $data['comment'] ?? null];
     }
 
     /**
@@ -207,7 +230,8 @@ class QuestionReviewController extends Controller
             'module_id' => $module->id,
             'published_count' => $published->count(),
             'published_ids' => $published->values(),
-            'published_bank_size' => TrainingQuestion::published()->where('training_module_id', $module->id)->count(),
+            'published_bank_size' => TrainingQuestion::moduleQuiz()->where('training_module_id', $module->id)->count(),
+            'published_certification_bank_size' => TrainingQuestion::published()->where('bank', 'certification')->where('training_module_id', $module->id)->count(),
         ]]);
     }
 
@@ -223,6 +247,10 @@ class QuestionReviewController extends Controller
             'id' => $q->id,
             'training_id' => $q->module?->training_id,
             'module' => $q->module ? ['id' => $q->module->id, 'module_index' => $q->module->module_index, 'title' => $q->module->title] : null,
+            'bank' => $q->bank,
+            'version' => $q->version,
+            'supersedes_id' => $q->supersedes_id,
+            'open_version_id' => $q->status === 'published' ? $this->workflow->openVersion($q)?->id : null,
             'question' => $q->question,
             'options' => $letters ? array_combine($letters, array_values($q->options)) : [],
             'correct_answer' => $q->correct_answer,
@@ -241,6 +269,8 @@ class QuestionReviewController extends Controller
         ];
 
         if ($withTrail) {
+            $data['history'] = TrainingQuestion::where(fn ($w) => $w->where('id', $q->supersedes_id)->orWhere('supersedes_id', $q->id))
+                ->get(['id', 'version', 'status'])->values();
             $data['review_trail'] = QuestionReview::where('training_question_id', $q->id)->with('reviewer:id,name')->orderBy('id')->get()
                 ->map(fn (QuestionReview $r) => [
                     'id' => $r->id,
