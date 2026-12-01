@@ -145,6 +145,10 @@ Route::middleware('auth:sanctum')->group(function () {
         // Structured curriculum content, certification blueprint and question quality
         Route::get('trainings/{id}/blueprint', [CurriculumContentController::class, 'showBlueprint'])->whereNumber('id');
         Route::put('trainings/{id}/blueprint', [CurriculumContentController::class, 'updateBlueprint'])->whereNumber('id');
+        Route::get('trainings/{id}/module-quiz-settings', [CurriculumContentController::class, 'showModuleQuizSettings'])->whereNumber('id');
+        Route::put('trainings/{id}/module-quiz-settings', [CurriculumContentController::class, 'updateModuleQuizSettings'])->whereNumber('id');
+        Route::get('trainings/{id}/certification-attempt-grants', [CurriculumContentController::class, 'attemptGrants'])->whereNumber('id');
+        Route::post('trainings/{id}/certification-attempt-grants', [CurriculumContentController::class, 'grantAttempts'])->whereNumber('id');
         Route::get('trainings/{id}/course-profile', [CurriculumContentController::class, 'showCourseProfile'])->whereNumber('id');
         Route::put('trainings/{id}/course-profile', [CurriculumContentController::class, 'updateCourseProfile'])->whereNumber('id');
         Route::get('trainings/{id}/question-analytics', [QuestionQualityController::class, 'analytics'])->whereNumber('id');
