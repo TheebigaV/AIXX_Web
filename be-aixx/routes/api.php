@@ -28,6 +28,8 @@ use App\Http\Controllers\Admin\AnalyticsController as AdminAnalyticsController;
 use App\Http\Controllers\Admin\CurriculumContentController;
 use App\Http\Controllers\Admin\LearningAssignmentController;
 use App\Http\Controllers\Admin\QuestionQualityController;
+use App\Http\Controllers\Admin\ModuleCreatorController;
+use App\Http\Controllers\Admin\QuestionReviewController;
 
 
 
@@ -157,6 +159,23 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('training-modules/{id}/scenarios/{number}/image', [CurriculumContentController::class, 'uploadScenarioImage'])->whereNumber(['id', 'number']);
         Route::get('question-feedback', [QuestionQualityController::class, 'feedback']);
         Route::patch('question-feedback/{id}', [QuestionQualityController::class, 'updateFeedback'])->whereNumber('id');
+
+        // Module Creator: AI-assisted drafts, provider control, review workflow and content release
+        Route::get('module-creator/capabilities', [ModuleCreatorController::class, 'capabilities']);
+        Route::post('training-modules/{id}/ai-generate', [ModuleCreatorController::class, 'generate'])->whereNumber('id');
+        Route::get('ai/generation-runs', [ModuleCreatorController::class, 'runs']);
+        Route::get('ai/generation-runs/{id}', [ModuleCreatorController::class, 'run'])->whereNumber('id');
+        Route::get('ai/providers', [ModuleCreatorController::class, 'providers']);
+        Route::put('ai/providers/{name}', [ModuleCreatorController::class, 'updateProvider'])->where('name', '[a-z0-9_-]+');
+        Route::get('ai/usage', [ModuleCreatorController::class, 'usage']);
+        Route::get('question-review', [QuestionReviewController::class, 'index']);
+        Route::post('question-review/bulk', [QuestionReviewController::class, 'bulk']);
+        Route::get('training-questions/{id}', [QuestionReviewController::class, 'show'])->whereNumber('id');
+        Route::put('training-questions/{id}', [QuestionReviewController::class, 'update'])->whereNumber('id');
+        Route::post('training-questions/{id}/review', [QuestionReviewController::class, 'review'])->whereNumber('id');
+        Route::post('training-questions/{id}/publish', [QuestionReviewController::class, 'publish'])->whereNumber('id');
+        Route::post('training-questions/{id}/archive', [QuestionReviewController::class, 'archive'])->whereNumber('id');
+        Route::post('training-modules/{id}/publish-approved', [QuestionReviewController::class, 'publishApproved'])->whereNumber('id');
 
         // Payments reconciliation
         Route::get('payments', [AdminPaymentController::class, 'index']);
