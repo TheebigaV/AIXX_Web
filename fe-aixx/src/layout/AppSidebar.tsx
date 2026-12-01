@@ -94,7 +94,20 @@ const navItems: NavItem[] = [
         ],
     },
     {
-        icon: <BoxCubeIcon />, 
+        icon: <TaskIcon />,
+        name: "Module Creator",
+        skipPermissionCheck: true, // each page and API action checks the curriculum governance permissions
+        subItems: [
+            { name: "Generate with AI", path: "/admin/module-creator" },
+            { name: "Question Review", path: "/admin/module-creator/review" },
+            { name: "Lesson Drafts", path: "/admin/module-creator/content" },
+            { name: "AI Runs", path: "/admin/module-creator/runs" },
+            { name: "Assessment Settings", path: "/admin/module-creator/assessment" },
+            { name: "AI Providers & Usage", path: "/admin/module-creator/providers" },
+        ],
+    },
+    {
+        icon: <BoxCubeIcon />,
         name: "Services", 
         path: "/admin/categories", 
         permission: "categories-view", 

@@ -133,8 +133,12 @@ class LearnerProgressService
             ->where('status', 'completed')
             ->latest('completed_at')
             ->first();
+        $areaNames = $areas->pluck('area')->all();
         foreach ($latest?->topic_results ?? [] as $topic) {
-            $area = $moduleArea[$topic['module_index']] ?? null;
+            // Competency blueprints name the area per topic (or use the area as the tag); module blueprints map via the module.
+            $area = $topic['competency_area']
+                ?? (in_array($topic['competency_tag'] ?? null, $areaNames, true) ? $topic['competency_tag'] : null)
+                ?? (isset($topic['module_index']) ? ($moduleArea[$topic['module_index']] ?? null) : null);
             if ($area && $topic['total'] > 0) {
                 $scores[$area][] = (int) round($topic['correct'] * 100 / $topic['total']);
             }

@@ -41,7 +41,7 @@ class CertificationController extends Controller
             return response()->json(['success' => false, 'message' => 'No certification assessment for this course.'], 404);
         }
 
-        $pool = $this->pool($training);
+        $pool = $this->pool($training, $blueprint);
         $student = $request->user('student');
 
         return response()->json(['success' => true, 'data' => [
@@ -50,7 +50,9 @@ class CertificationController extends Controller
             'blueprint_total_questions' => $blueprint->total_questions,
             'pass_mark' => $blueprint->pass_mark,
             'max_attempts' => $blueprint->max_attempts,
-            'topics' => collect($blueprint->topics)->map(fn ($t) => $t + ['pool_size' => $pool->get($t['module_index'], collect())->count()])->values(),
+            'question_source' => $blueprint->question_source ?? 'module_bank',
+            'group_by' => $blueprint->group_by ?? 'module',
+            'topics' => collect($blueprint->topics)->map(fn ($t) => $this->topicRow($blueprint, $t) + ['pool_size' => $pool->get($blueprint->topicKey($t), collect())->count()])->values(),
             'rules' => [
                 'Pass every module quiz and acknowledge the training boundary before starting.',
                 'Unanswered questions count as incorrect. There is no time limit.',
@@ -239,10 +241,11 @@ class CertificationController extends Controller
                     $item->update(['is_correct' => $isCorrect]);
                     $correct += $isCorrect ? 1 : 0;
 
-                    $index = $item->question->module->module_index;
-                    $topics[$index] ??= ['module_index' => $index, 'topic' => $this->topicName($blueprint, $index), 'correct' => 0, 'total' => 0];
-                    $topics[$index]['total']++;
-                    $topics[$index]['correct'] += $isCorrect ? 1 : 0;
+                    $key = $blueprint ? $blueprint->questionKey($item->question) : $item->question->module->module_index;
+                    $topics[$key] ??= array_diff_key($this->topicRow($blueprint, $blueprint?->topicFor($key) ?? ['module_index' => $key]), ['min' => 0, 'max' => 0])
+                        + ['correct' => 0, 'total' => 0];
+                    $topics[$key]['total']++;
+                    $topics[$key]['correct'] += $isCorrect ? 1 : 0;
                 }
 
                 $score = (int) round($correct * 100 / max(1, $items->count()));
@@ -287,18 +290,18 @@ class CertificationController extends Controller
         return [$training, $training?->blueprint];
     }
 
-    /** Published questions grouped by module_index. */
-    protected function pool(Training $training): Collection
+    /** Published questions of the blueprint's bank, grouped by the blueprint's topic key (module index or competency tag). */
+    protected function pool(Training $training, AssessmentBlueprint $blueprint): Collection
     {
-        return TrainingQuestion::published()->whereHas('module', fn ($q) => $q->where('training_id', $training->id)->where('is_published', true))
+        return TrainingQuestion::published()->where('bank', $blueprint->bank())->whereHas('module', fn ($q) => $q->where('training_id', $training->id)->where('is_published', true))
             ->with('module:id,module_index')
             ->get()
-            ->groupBy(fn ($q) => $q->module->module_index);
+            ->groupBy(fn ($q) => $blueprint->questionKey($q));
     }
 
     protected function plannedTotal(AssessmentBlueprint $blueprint, Collection $pool): int
     {
-        return collect($blueprint->topics)->sum(fn ($t) => min($t['max'], $pool->get($t['module_index'], collect())->count()));
+        return collect($blueprint->topics)->sum(fn ($t) => min($t['max'], $pool->get($blueprint->topicKey($t), collect())->count()));
     }
 
     /**
@@ -310,16 +313,16 @@ class CertificationController extends Controller
         $lastAttempt = CertificationAttempt::where('student_id', $student->id)->where('training_id', $training->id)->latest('id')->first();
         $seen = $lastAttempt ? $lastAttempt->items()->pluck('training_question_id')->flip() : collect();
 
-        $pool = $this->pool($training)->map(fn (Collection $qs) => $qs->shuffle()->sortBy(fn ($q) => $seen->has($q->id) ? 1 : 0)->values());
+        $pool = $this->pool($training, $blueprint)->map(fn (Collection $qs) => $qs->shuffle()->sortBy(fn ($q) => $seen->has($q->id) ? 1 : 0)->values());
         $topics = collect($blueprint->topics);
-        $take = $topics->mapWithKeys(fn ($t) => [$t['module_index'] => min($t['min'], $pool->get($t['module_index'], collect())->count())])->all();
+        $take = $topics->mapWithKeys(fn ($t) => [$blueprint->topicKey($t) => min($t['min'], $pool->get($blueprint->topicKey($t), collect())->count())])->all();
 
         $total = array_sum($take);
         $added = true;
         while ($total < $blueprint->total_questions && $added) {
             $added = false;
             foreach ($topics->shuffle() as $t) {
-                $i = $t['module_index'];
+                $i = $blueprint->topicKey($t);
                 if ($total < $blueprint->total_questions && $take[$i] < min($t['max'], $pool->get($i, collect())->count())) {
                     $take[$i]++;
                     $total++;
@@ -328,7 +331,7 @@ class CertificationController extends Controller
             }
         }
 
-        return $topics->flatMap(fn ($t) => $pool->get($t['module_index'], collect())->take($take[$t['module_index']]))->shuffle()->values();
+        return $topics->flatMap(fn ($t) => $pool->get($blueprint->topicKey($t), collect())->take($take[$blueprint->topicKey($t)]))->shuffle()->values();
     }
 
     protected function eligibility(Student $student, Training $training): array
@@ -380,9 +383,15 @@ class CertificationController extends Controller
         return ['attempts_used' => $used, 'attempts_allowed' => $allowed, 'attempts_remaining' => max(0, $allowed - $used)];
     }
 
-    protected function topicName(?AssessmentBlueprint $blueprint, int $moduleIndex): ?string
+    /** Topic identity fields as shown to learners: module_index and/or competency_tag, plus the topic name. */
+    protected function topicRow(?AssessmentBlueprint $blueprint, array $topic): array
     {
-        return collect($blueprint?->topics ?? [])->firstWhere('module_index', $moduleIndex)['topic'] ?? null;
+        return [
+            'module_index' => $topic['module_index'] ?? null,
+            'competency_tag' => $topic['competency_tag'] ?? null,
+            'competency_area' => $topic['competency_area'] ?? null,
+            'topic' => $topic['topic'] ?? null,
+        ] + array_intersect_key($topic, array_flip(['min', 'max']));
     }
 
     protected function summary(CertificationAttempt $a): array

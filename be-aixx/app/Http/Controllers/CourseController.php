@@ -306,7 +306,7 @@ class CourseController extends Controller
         if ($course) {
             $module = TrainingModule::where('training_id', $course->id)
                 ->where('module_index', $moduleIndex)
-                ->with(['questions' => fn ($q) => $q->published()])
+                ->with(['questions' => fn ($q) => $q->moduleQuiz()])
                 ->first();
         }
 
@@ -378,7 +378,7 @@ class CourseController extends Controller
             ->orWhere('id', is_numeric($slug) ? (int)$slug : 0)
             ->first();
         $module = $course
-            ? TrainingModule::where('training_id', $course->id)->where('module_index', $moduleIndex)->with(['questions' => fn ($q) => $q->published()])->first()
+            ? TrainingModule::where('training_id', $course->id)->where('module_index', $moduleIndex)->with(['questions' => fn ($q) => $q->moduleQuiz()])->first()
             : null;
 
         if ($module && $module->questions->isNotEmpty()) {
