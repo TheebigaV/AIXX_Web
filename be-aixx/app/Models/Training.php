@@ -25,11 +25,15 @@ class Training extends Model
         'domestic_fee',
         'international_fee',
         'highlights',
-        'is_active'
+        'is_active',
+        'module_quiz_question_count',
+        'module_quiz_pass_mark',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'module_quiz_question_count' => 'integer',
+        'module_quiz_pass_mark' => 'integer',
     ];
 
     protected static function booted(): void

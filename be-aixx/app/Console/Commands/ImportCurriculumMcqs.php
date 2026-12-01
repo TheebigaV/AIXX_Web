@@ -16,12 +16,17 @@ use Illuminate\Support\Facades\DB;
  *
  * Columns: module_number, question_number, question_text, option_a..option_d
  * (option_e/option_f optional), correct_answer, explanation, competency.
+ * Optional quality columns (only applied when the column is present, so older CSVs
+ * never wipe them): difficulty (easy|medium|hard), explanation_a..explanation_f
+ * (why each option is right or wrong), references ("title | section | url" entries
+ * separated by ";"). New questions get --status (default published) and source "import".
  */
 class ImportCurriculumMcqs extends Command
 {
     protected $signature = 'curriculum:import-mcqs
         {file : Path to the CSV file}
         {--course=aircraft-load-control-level-1 : Course slug}
+        {--status=published : Status for newly created questions (draft, in_review, approved, published)}
         {--dry-run : Validate and show what would change without saving}';
 
     protected $description = 'Create or update a course\'s MCQ bank from a CSV file';
@@ -35,6 +40,12 @@ class ImportCurriculumMcqs extends Command
         $training = $progress->findCourse((string) $this->option('course'));
         if (!$training) {
             $this->error("Course '{$this->option('course')}' not found.");
+            return self::FAILURE;
+        }
+
+        $status = (string) $this->option('status');
+        if (!in_array($status, ['draft', 'in_review', 'approved', 'published'], true)) {
+            $this->error("Invalid --status '{$status}'. Use draft, in_review, approved or published.");
             return self::FAILURE;
         }
 
@@ -69,6 +80,11 @@ class ImportCurriculumMcqs extends Command
                 continue;
             }
 
+            $quality = $this->qualityValues($row, count($options), $line, $errors);
+            if ($quality === null) {
+                continue;
+            }
+
             $text = $this->normalize($row['question_text']);
             $existing = $module->questions->first(fn ($q) => !isset($claimed[$q->id]) && $this->normalize($q->question) === $text);
             if ($existing) {
@@ -86,7 +102,7 @@ class ImportCurriculumMcqs extends Command
                     'correct_answer' => $correct,
                     'explanation' => trim((string) ($row['explanation'] ?? '')) ?: null,
                     'competency_tag' => trim((string) ($row['competency'] ?? $row['competency_tag'] ?? '')) ?: null,
-                ],
+                ] + $quality,
             ];
         }
 
@@ -138,11 +154,11 @@ class ImportCurriculumMcqs extends Command
             return self::SUCCESS;
         }
 
-        DB::transaction(function () use ($plan) {
+        DB::transaction(function () use ($plan, $status) {
             foreach ($plan as $p) {
                 $p['question']
                     ? $p['question']->update($p['values'])
-                    : TrainingQuestion::create($p['values'] + ['training_module_id' => $p['module']->id]);
+                    : TrainingQuestion::create($p['values'] + ['training_module_id' => $p['module']->id, 'status' => $status, 'source' => 'import']);
             }
         });
 
@@ -184,6 +200,53 @@ class ImportCurriculumMcqs extends Command
         }
 
         return $rows;
+    }
+
+    /**
+     * Difficulty, per-option explanations and references from the optional columns.
+     * Returns only the fields whose columns exist, or null (with an error added) when a value is invalid.
+     */
+    protected function qualityValues(array $row, int $optionCount, int $line, array &$errors): ?array
+    {
+        $values = [];
+
+        if (array_key_exists('difficulty', $row)) {
+            $difficulty = strtolower(trim((string) $row['difficulty']));
+            if ($difficulty !== '' && !in_array($difficulty, TrainingQuestion::DIFFICULTIES, true)) {
+                $errors[] = "Line {$line}: difficulty '{$row['difficulty']}' must be one of " . implode(', ', TrainingQuestion::DIFFICULTIES) . '.';
+                return null;
+            }
+            $values['difficulty'] = $difficulty ?: null;
+        }
+
+        $explanationColumns = array_filter(self::LETTERS, fn ($l) => array_key_exists("explanation_{$l}", $row));
+        if ($explanationColumns) {
+            $explanations = [];
+            foreach (array_slice(self::LETTERS, 0, $optionCount) as $l) {
+                $text = trim((string) ($row["explanation_{$l}"] ?? ''));
+                if ($text !== '') {
+                    $explanations[strtoupper($l)] = $text;
+                }
+            }
+            $values['option_explanations'] = $explanations ?: null;
+        }
+
+        if (array_key_exists('references', $row)) {
+            $refs = collect(preg_split('/\s*;\s*/', trim((string) $row['references'])))
+                ->filter(fn ($r) => $r !== '')
+                ->map(function ($r) {
+                    [$title, $section, $url] = array_pad(array_map('trim', explode('|', $r)), 3, '');
+                    return array_filter(['title' => $title, 'section' => $section, 'url' => $url], fn ($v) => $v !== '');
+                })
+                ->values();
+            if ($refs->contains(fn ($r) => !isset($r['title']))) {
+                $errors[] = "Line {$line}: every reference needs a title (format: title | section | url; separate entries with ';').";
+                return null;
+            }
+            $values['question_references'] = $refs->isEmpty() ? null : $refs->all();
+        }
+
+        return $values;
     }
 
     /** Text comparison that ignores quote style, case and spacing. */

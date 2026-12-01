@@ -148,6 +148,7 @@
             "module_completed": false
           },
           "quiz_url": "/api/courses/aircraft-load-control-level-1/modules/1",
+          "quiz_attempts_url": "/api/courses/aircraft-load-control-level-1/modules/1/quiz/attempts",
           "previous_module": null,
           "next_module": 2
         }
@@ -286,7 +287,8 @@
           "all_answered": false
         }
       },
-      "response_404": { "success": false, "message": "Knowledge check not found." }
+      "response_404": { "success": false, "message": "Knowledge check not found." },
+      "notes": "An answer can be changed: submitting again is accepted, the latest answer is the one returned as your_answer, and earlier answers are kept as history. answered_count counts each check once. Knowledge checks are not graded."
     },
 
     "POST /courses/{slug}/modules/{i}/steps/{step}/complete": {
@@ -355,7 +357,131 @@
         ],
         "submit_url": "/api/courses/aircraft-load-control-level-1/modules/1/submit-quiz"
       },
-      "notes": "Only change: competency_tag added (null for older courses). No image field."
+      "notes": "Legacy flow, still supported: returns every PUBLISHED question unshuffled. submit-quiz results[] now also carry option_explanations (original letters), competency_tag, difficulty and references, plus top-level pass_mark. New app screens should use the quiz attempts endpoints below."
+    },
+
+    "POST /courses/{slug}/modules/{i}/quiz/attempts": {
+      "auth": "required",
+      "request": null,
+      "response_201_new  (200 with resumed=true if an attempt is already open)": {
+        "success": true,
+        "resumed": false,
+        "data": {
+          "id": 31,
+          "course": { "id": 14, "name": "Level 1 Certificate in Aircraft Load Control Fundamentals", "slug": "aircraft-load-control-level-1" },
+          "module_index": 1,
+          "module_title": "The Load Control Role and the Airport/Airline Ecosystem",
+          "status": "in_progress",
+          "total_questions": 10,
+          "pass_mark": 70,
+          "score": null,
+          "correct_count": null,
+          "passed": null,
+          "started_at": "2026-12-01T08:00:00+00:00",
+          "completed_at": null,
+          "bank_size": 20,
+          "questions": [
+            {
+              "question_id": 812,
+              "number": 1,
+              "question": "Which statement best describes the foundation purpose of aircraft load control?",
+              "options": {
+                "A": "To select the flight route",
+                "B": "To coordinate reliable load information for safe and controlled aircraft operation",
+                "C": "To sell additional baggage allowance",
+                "D": "To schedule airport retail staff"
+              }
+            }
+          ],
+          "submit_url": "/api/module-quiz/attempts/31/submit"
+        }
+      },
+      "response_422": { "success": false, "code": "no_questions", "message": "This module has no published quiz questions yet." },
+      "notes": "total_questions = the course's questions-per-attempt setting (Admin), capped at bank_size; when not set, the whole bank is served. Questions the learner has seen least come first, so retakes show unseen questions before repeating any. Options are shuffled per attempt; send back the displayed letter."
+    },
+
+    "GET /courses/{slug}/modules/{i}/quiz/attempts": {
+      "auth": "required",
+      "response_200": {
+        "success": true,
+        "count": 2,
+        "data": [
+          {
+            "id": 32,
+            "course": { "id": 14, "name": "Level 1 Certificate in Aircraft Load Control Fundamentals", "slug": "aircraft-load-control-level-1" },
+            "module_index": 1,
+            "module_title": "The Load Control Role and the Airport/Airline Ecosystem",
+            "status": "completed",
+            "total_questions": 10,
+            "pass_mark": 70,
+            "score": 80,
+            "correct_count": 8,
+            "passed": true,
+            "started_at": "2026-12-01T09:00:00+00:00",
+            "completed_at": "2026-12-01T09:12:00+00:00"
+          }
+        ]
+      },
+      "notes": "Newest first."
+    },
+
+    "GET /module-quiz/attempts/{id}": {
+      "auth": "required",
+      "notes": "Same shape as POST .../quiz/attempts data while in_progress, and as /submit data once completed. 404 for another learner's attempt."
+    },
+
+    "POST /module-quiz/attempts/{id}/submit": {
+      "auth": "required",
+      "request": { "answers": { "812": "B", "815": "D" } },
+      "request_rules": { "answers": "object of question_id => displayed letter A-F; unanswered questions count as wrong" },
+      "response_200": {
+        "success": true,
+        "already_completed": false,
+        "ignored_question_ids": [],
+        "data": {
+          "id": 31,
+          "course": { "id": 14, "name": "Level 1 Certificate in Aircraft Load Control Fundamentals", "slug": "aircraft-load-control-level-1" },
+          "module_index": 1,
+          "module_title": "The Load Control Role and the Airport/Airline Ecosystem",
+          "status": "completed",
+          "total_questions": 10,
+          "pass_mark": 70,
+          "score": 80,
+          "correct_count": 8,
+          "passed": true,
+          "started_at": "2026-12-01T08:00:00+00:00",
+          "completed_at": "2026-12-01T08:14:00+00:00",
+          "module_progress": { "passed": true, "best_score": 80, "attempts": 1, "completed_at": "2026-12-01T08:14:00+00:00", "last_attempted_at": "2026-12-01T08:14:00+00:00" },
+          "next_module": { "module_index": 2, "unlocked": true, "lesson_url": "/api/courses/aircraft-load-control-level-1/modules/2/lesson" },
+          "questions": [
+            {
+              "question_id": 812,
+              "number": 1,
+              "question": "Which statement best describes the foundation purpose of aircraft load control?",
+              "options": {
+                "A": "To select the flight route",
+                "B": "To coordinate reliable load information for safe and controlled aircraft operation",
+                "C": "To sell additional baggage allowance",
+                "D": "To schedule airport retail staff"
+              },
+              "selected_option": "B",
+              "correct_option": "B",
+              "is_correct": true,
+              "explanation": "Load control brings together controlled information about what is carried and how the load is represented for departure.",
+              "option_explanations": {
+                "A": "Route selection is a flight planning task, not load control.",
+                "B": "Correct: load control coordinates reliable load information for a safe, controlled departure.",
+                "C": "Selling baggage allowance is a commercial activity.",
+                "D": "Retail staffing is unrelated to aircraft loading."
+              },
+              "competency_tag": "Role awareness / safety purpose",
+              "difficulty": "easy",
+              "references": [{ "title": "AIXX Level 1 Aircraft Load Control Fundamentals curriculum", "section": "Module 1" }]
+            }
+          ]
+        }
+      },
+      "notes": "Passing updates the same module progress as submit-quiz (module completion, assess step, certification eligibility); a later failed attempt never undoes a pass. next_module is null on the last module. Idempotent: submitting a completed attempt returns its stored result with already_completed: true. Field meanings as in certification results."
     }
   },
 
@@ -370,6 +496,7 @@
           "total_questions": 50,
           "blueprint_total_questions": 50,
           "pass_mark": 70,
+          "max_attempts": 3,
           "topics": [
             { "module_index": 1, "topic": "Role and ecosystem", "min": 4, "max": 5, "pool_size": 6 },
             { "module_index": 2, "topic": "Flight / mass / balance concepts", "min": 5, "max": 6, "pool_size": 6 },
@@ -379,6 +506,7 @@
             "Pass every module quiz and acknowledge the training boundary before starting.",
             "Unanswered questions count as incorrect. There is no time limit.",
             "Once you pass, the certification cannot be retaken.",
+            "You have 3 attempts. After that, an administrator must grant further attempts.",
             "Questions are selected per topic to keep topic balance.",
             "Repeat attempts draw a different question mix where the pool allows.",
             "Correct answers and explanations are shown after you complete the attempt."
@@ -390,13 +518,16 @@
             "modules_total": 12,
             "already_certified": false,
             "in_progress_attempt_id": null,
+            "attempts_used": 1,
+            "attempts_allowed": 3,
+            "attempts_remaining": 2,
             "can_start": false,
             "blocked_reason": "modules_incomplete"
           }
         }
       },
-      "enums": { "eligibility.blocked_reason": [null, "already_certified", "acknowledgement_required", "modules_incomplete"] },
-      "notes": "eligibility is null when no token is sent. Show the Start button only when can_start is true."
+      "enums": { "eligibility.blocked_reason": [null, "already_certified", "acknowledgement_required", "attempt_limit_reached", "modules_incomplete"] },
+      "notes": "eligibility is null when no token is sent. Show the Start button only when can_start is true. attempts_used counts completed attempts. max_attempts, attempts_allowed and attempts_remaining are null when there is no limit; attempts_allowed includes extra attempts granted by an admin."
     },
 
     "POST /courses/{slug}/certification/attempts": {
@@ -454,7 +585,15 @@
         "attempt_id": 9,
         "results_url": "/api/certification/attempts/9"
       },
-      "notes": "Options are shuffled per attempt; always send back the displayed letter. Check order: already_certified, then acknowledgement, then an open attempt is resumed, then modules must all be passed."
+      "response_403_attempt_limit_reached": {
+        "success": false,
+        "code": "attempt_limit_reached",
+        "message": "You have used all your certification attempts. Contact your administrator to request another attempt.",
+        "attempts_used": 3,
+        "attempts_allowed": 3,
+        "attempts_remaining": 0
+      },
+      "notes": "Options are shuffled per attempt; always send back the displayed letter. Check order: already_certified, then acknowledgement, then an open attempt is resumed, then the attempt limit, then modules must all be passed. After attempt_limit_reached the learner continues only when an admin grants extra attempts."
     },
 
     "GET /certification/attempts?course={slug}": {
@@ -543,12 +682,28 @@
               "correct_option": "B",
               "is_correct": true,
               "explanation": "Load control brings together controlled information about what is carried and how the load is represented for departure.",
-              "competency_tag": "Role awareness / safety purpose"
+              "option_explanations": {
+                "A": "Route selection is a flight planning task, not load control.",
+                "B": "Correct: load control coordinates reliable load information for a safe, controlled departure.",
+                "C": "Selling baggage allowance is a commercial activity.",
+                "D": "Retail staffing is unrelated to aircraft loading."
+              },
+              "competency_tag": "Role awareness / safety purpose",
+              "difficulty": "easy",
+              "references": [
+                { "title": "AIXX Level 1 Aircraft Load Control Fundamentals curriculum", "section": "Module 1" }
+              ]
             }
           ]
         }
       },
-      "notes": "certificate is null when failed. A repeat call returns the same data with already_completed: true."
+      "field_notes": {
+        "explanation": "why the correct answer is right (unchanged field)",
+        "option_explanations": "keyed by the DISPLAYED letter of this attempt (matches options/selected_option); null when not authored yet",
+        "difficulty": "easy | medium | hard, or null when not set",
+        "references": "array of { title, section?, url? }; empty array when none"
+      },
+      "notes": "certificate is null when failed. A repeat call returns the same data with already_completed: true. The answer fields appear only in results, never while the attempt is in progress."
     }
   },
 
@@ -761,6 +916,62 @@
           "image_url": "https://<api-host>/storage/curriculum/scenarios/module-41/k2Jd9s.png"
         }
       }
+    },
+
+    "PUT /admin/trainings/{id}/blueprint": {
+      "auth": "admin",
+      "request": { "pass_mark": 70, "max_attempts": 3 },
+      "request_rules": {
+        "pass_mark": "integer 1-100",
+        "max_attempts": "integer 1-50, or null for unlimited",
+        "total_questions / topics": "optional; topics[] = {module_index, topic, min, max}"
+      },
+      "response_200": {
+        "success": true,
+        "data": {
+          "training_id": 14,
+          "total_questions": 50,
+          "pass_mark": 70,
+          "max_attempts": 3,
+          "topics": [{ "module_index": 1, "topic": "Role and ecosystem", "min": 4, "max": 5, "pool_size": 6, "pool_short": false }],
+          "max_possible_questions": 58
+        }
+      },
+      "notes": "pool_size counts published questions only."
+    },
+
+    "GET|PUT /admin/trainings/{id}/module-quiz-settings": {
+      "auth": "admin",
+      "request": { "questions_per_attempt": 10, "pass_mark": 70 },
+      "request_rules": {
+        "questions_per_attempt": "integer 1-200, or null = serve the whole published bank",
+        "pass_mark": "integer 1-100 (applies to every module quiz of the course)"
+      },
+      "response_200": {
+        "success": true,
+        "data": {
+          "training_id": 14,
+          "questions_per_attempt": 10,
+          "pass_mark": 70,
+          "bank_sizes": [
+            { "module_index": 1, "published_questions": 6 },
+            { "module_index": 2, "published_questions": 6 }
+          ]
+        }
+      }
+    },
+
+    "GET|POST /admin/trainings/{id}/certification-attempt-grants": {
+      "auth": "admin",
+      "query_get": { "student_id": "optional filter" },
+      "request_post": { "student_id": 311, "extra_attempts": 1, "reason": "Completed remedial review with SME" },
+      "request_rules": { "student_id": "required", "extra_attempts": "required, 1-10", "reason": "required, max 2000" },
+      "response_201": {
+        "success": true,
+        "data": { "id": 4, "student_id": 311, "training_id": 14, "extra_attempts": 1, "reason": "Completed remedial review with SME", "granted_by": 2, "created_at": "2026-12-01T10:00:00+00:00" },
+        "attempts": { "attempts_used": 3, "attempts_allowed": 4, "attempts_remaining": 1 }
+      },
+      "notes": "Grants add to the blueprint's max_attempts and are kept as an audit trail."
     }
   }
 }
