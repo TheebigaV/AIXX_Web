@@ -33,6 +33,13 @@ class Student extends Authenticatable
         'preferences',
         'tenant_id',
         'department',
+        'headline',
+        'summary',
+        'location',
+        'employment_status',
+        'job_title',
+        'tenant_role',
+        'tenant_department_id',
     ];
 
     protected $hidden = [
@@ -72,5 +79,50 @@ class Student extends Authenticatable
     public function roadmap()
     {
         return $this->hasOne(StudentRoadmap::class);
+    }
+
+    public function educations()
+    {
+        return $this->hasMany(StudentEducation::class)->orderByDesc('is_current')->orderByDesc('end_date');
+    }
+
+    public function experiences()
+    {
+        return $this->hasMany(StudentExperience::class)->orderByDesc('is_current')->orderByDesc('start_date');
+    }
+
+    public function studentSkills()
+    {
+        return $this->hasMany(StudentSkill::class)->with('skill');
+    }
+
+    public function certifications()
+    {
+        return $this->hasMany(StudentCertification::class)->orderByDesc('issued_at');
+    }
+
+    public function careerGoals()
+    {
+        return $this->hasMany(StudentCareerGoal::class)->orderByDesc('is_primary');
+    }
+
+    public function careerRoadmaps()
+    {
+        return $this->hasMany(CareerRoadmap::class);
+    }
+
+    public function savedJobs()
+    {
+        return $this->belongsToMany(JobPosting::class, 'saved_jobs')->withTimestamps();
+    }
+
+    public function tenantDepartment()
+    {
+        return $this->belongsTo(TenantDepartment::class);
+    }
+
+    public function isHrManager(): bool
+    {
+        return $this->tenant_id !== null && $this->tenant_role === 'hr_manager';
     }
 }

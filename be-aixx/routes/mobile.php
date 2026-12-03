@@ -148,3 +148,154 @@ Route::middleware('auth:student')->group(function () {
     Route::get('me/assignments', [AssignmentController::class, 'index']);
     Route::post('me/assignments/{id}/acknowledge', [AssignmentController::class, 'acknowledge'])->whereNumber('id');
 });
+
+/*
+|--------------------------------------------------------------------------
+| Career platform — Phase 1 (individual career development),
+| Phase 2 (training institutions) and Phase 3 (organisation workforce)
+|--------------------------------------------------------------------------
+*/
+
+use App\Http\Controllers\Api\Mobile\Career\ApplicationController as CareerApplicationController;
+use App\Http\Controllers\Api\Mobile\Career\CareerPassportController;
+use App\Http\Controllers\Api\Mobile\Career\CareerProfileController;
+use App\Http\Controllers\Api\Mobile\Career\CareerRoadmapController;
+use App\Http\Controllers\Api\Mobile\Career\CatalogueController;
+use App\Http\Controllers\Api\Mobile\Career\InstitutionDirectoryController;
+use App\Http\Controllers\Api\Mobile\Career\JobController;
+use App\Http\Controllers\Api\Mobile\Career\QualificationController;
+use App\Http\Controllers\Api\Mobile\Career\SkillGapController;
+use App\Http\Controllers\Api\Mobile\Institution\InstitutionApplicationController;
+use App\Http\Controllers\Api\Mobile\Institution\InstitutionAuthController;
+use App\Http\Controllers\Api\Mobile\Institution\InstitutionCourseController;
+use App\Http\Controllers\Api\Mobile\Organisation\EmployeeController;
+use App\Http\Controllers\Api\Mobile\Organisation\MembershipController;
+use App\Http\Controllers\Api\Mobile\Organisation\ObjectiveController;
+use App\Http\Controllers\Api\Mobile\Organisation\OrganisationController;
+use App\Http\Controllers\Api\Mobile\Organisation\OrgJobController;
+
+// Public catalogues, job board, institution directory and shared passports
+Route::get('skills', [CatalogueController::class, 'skills']);
+Route::get('skills/{id}/courses', [CatalogueController::class, 'skillCourses'])->whereNumber('id');
+Route::get('job-roles', [CatalogueController::class, 'jobRoles']);
+Route::get('job-roles/{slug}', [CatalogueController::class, 'jobRole']);
+Route::get('jobs', [JobController::class, 'index']);
+Route::get('jobs/{id}', [JobController::class, 'show'])->whereNumber('id');
+Route::get('institutions', [InstitutionDirectoryController::class, 'index']);
+Route::get('institutions/{slug}', [InstitutionDirectoryController::class, 'show']);
+Route::get('institution-courses', [InstitutionDirectoryController::class, 'courses']);
+Route::get('institution-courses/compare', [InstitutionDirectoryController::class, 'compare']);
+Route::get('institution-courses/{id}', [InstitutionDirectoryController::class, 'course'])->whereNumber('id');
+Route::get('career-passport/{token}', [CareerPassportController::class, 'publicView']);
+
+Route::middleware('auth:student')->group(function () {
+    // Phase 1 — career profile
+    Route::get('me/career-profile', [CareerProfileController::class, 'show']);
+    Route::put('me/career-profile', [CareerProfileController::class, 'update']);
+    Route::get('me/educations', [CareerProfileController::class, 'educations']);
+    Route::post('me/educations', [CareerProfileController::class, 'storeEducation']);
+    Route::put('me/educations/{id}', [CareerProfileController::class, 'updateEducation'])->whereNumber('id');
+    Route::delete('me/educations/{id}', [CareerProfileController::class, 'destroyEducation'])->whereNumber('id');
+    Route::get('me/experiences', [CareerProfileController::class, 'experiences']);
+    Route::post('me/experiences', [CareerProfileController::class, 'storeExperience']);
+    Route::put('me/experiences/{id}', [CareerProfileController::class, 'updateExperience'])->whereNumber('id');
+    Route::delete('me/experiences/{id}', [CareerProfileController::class, 'destroyExperience'])->whereNumber('id');
+    Route::get('me/skills', [CareerProfileController::class, 'skills']);
+    Route::post('me/skills', [CareerProfileController::class, 'storeSkill']);
+    Route::put('me/skills/{id}', [CareerProfileController::class, 'updateSkill'])->whereNumber('id');
+    Route::delete('me/skills/{id}', [CareerProfileController::class, 'destroySkill'])->whereNumber('id');
+    Route::get('me/career-goals', [CareerProfileController::class, 'goals']);
+    Route::post('me/career-goals', [CareerProfileController::class, 'storeGoal']);
+    Route::put('me/career-goals/{id}', [CareerProfileController::class, 'updateGoal'])->whereNumber('id');
+    Route::delete('me/career-goals/{id}', [CareerProfileController::class, 'destroyGoal'])->whereNumber('id');
+    Route::get('me/certifications', [QualificationController::class, 'index']);
+    Route::post('me/certifications', [QualificationController::class, 'store']);
+    Route::match(['put', 'post'], 'me/certifications/{id}', [QualificationController::class, 'update'])->whereNumber('id');
+    Route::delete('me/certifications/{id}', [QualificationController::class, 'destroy'])->whereNumber('id');
+
+    // Phase 1 — skill gap, competency analysis, career roadmap, jobs
+    Route::post('me/skill-gap', [SkillGapController::class, 'store']);
+    Route::get('me/skill-gap', [SkillGapController::class, 'index']);
+    Route::get('me/skill-gap/{id}', [SkillGapController::class, 'show'])->whereNumber('id');
+    Route::post('me/competency-analysis', [SkillGapController::class, 'competency']);
+    Route::post('me/career-roadmap', [CareerRoadmapController::class, 'store']);
+    Route::get('me/career-roadmap', [CareerRoadmapController::class, 'show']);
+    Route::get('me/career-roadmaps', [CareerRoadmapController::class, 'index']);
+    Route::patch('me/career-roadmap/items/{id}', [CareerRoadmapController::class, 'updateItem'])->whereNumber('id');
+    Route::get('me/job-matches', [JobController::class, 'matches']);
+    Route::get('me/saved-jobs', [JobController::class, 'saved']);
+    Route::post('jobs/{id}/save', [JobController::class, 'save'])->whereNumber('id');
+    Route::delete('jobs/{id}/save', [JobController::class, 'unsave'])->whereNumber('id');
+
+    // Phase 2 — applications and Career Passport sharing
+    Route::post('institution-courses/{id}/apply', [CareerApplicationController::class, 'apply'])->whereNumber('id');
+    Route::get('me/applications', [CareerApplicationController::class, 'index']);
+    Route::get('me/applications/{id}', [CareerApplicationController::class, 'show'])->whereNumber('id');
+    Route::post('me/applications/{id}/withdraw', [CareerApplicationController::class, 'withdraw'])->whereNumber('id');
+    Route::post('me/career-passport/share', [CareerPassportController::class, 'share']);
+    Route::get('me/career-passport/shares', [CareerPassportController::class, 'shares']);
+    Route::delete('me/career-passport/shares/{id}', [CareerPassportController::class, 'revoke'])->whereNumber('id');
+
+    // Phase 3 — employee side
+    Route::get('me/org-invitations', [MembershipController::class, 'invitations']);
+    Route::post('me/org-invitations/{id}/accept', [MembershipController::class, 'accept'])->whereNumber('id');
+    Route::post('me/org-invitations/{id}/decline', [MembershipController::class, 'decline'])->whereNumber('id');
+    Route::get('me/organisation', [MembershipController::class, 'show']);
+    Route::post('me/organisation/leave', [MembershipController::class, 'leave']);
+
+    // Phase 3 — HR manager (organisation-scoped; register is open to any learner without an organisation)
+    Route::post('org/register', [OrganisationController::class, 'register']);
+    Route::get('org', [OrganisationController::class, 'show']);
+    Route::put('org', [OrganisationController::class, 'update']);
+    Route::get('org/dashboard', [OrganisationController::class, 'dashboard']);
+    Route::get('org/departments', [OrganisationController::class, 'departments']);
+    Route::post('org/departments', [OrganisationController::class, 'storeDepartment']);
+    Route::put('org/departments/{id}', [OrganisationController::class, 'updateDepartment'])->whereNumber('id');
+    Route::delete('org/departments/{id}', [OrganisationController::class, 'destroyDepartment'])->whereNumber('id');
+    Route::get('org/employees', [EmployeeController::class, 'index']);
+    Route::get('org/employees/{id}', [EmployeeController::class, 'show'])->whereNumber('id');
+    Route::patch('org/employees/{id}', [EmployeeController::class, 'update'])->whereNumber('id');
+    Route::delete('org/employees/{id}', [EmployeeController::class, 'destroy'])->whereNumber('id');
+    Route::get('org/invitations', [EmployeeController::class, 'invitations']);
+    Route::post('org/invitations', [EmployeeController::class, 'invite']);
+    Route::post('org/invitations/bulk', [EmployeeController::class, 'bulkInvite']);
+    Route::delete('org/invitations/{id}', [EmployeeController::class, 'revoke'])->whereNumber('id');
+    Route::get('org/objectives', [ObjectiveController::class, 'index']);
+    Route::post('org/objectives', [ObjectiveController::class, 'store']);
+    Route::get('org/objectives/{id}', [ObjectiveController::class, 'show'])->whereNumber('id');
+    Route::put('org/objectives/{id}', [ObjectiveController::class, 'update'])->whereNumber('id');
+    Route::delete('org/objectives/{id}', [ObjectiveController::class, 'destroy'])->whereNumber('id');
+    Route::post('org/objectives/{id}/analyse', [ObjectiveController::class, 'analyse'])->whereNumber('id');
+    Route::post('org/objectives/{id}/competencies', [ObjectiveController::class, 'storeCompetency'])->whereNumber('id');
+    Route::put('org/objectives/{id}/competencies/{competencyId}', [ObjectiveController::class, 'updateCompetency'])->whereNumber(['id', 'competencyId']);
+    Route::delete('org/objectives/{id}/competencies/{competencyId}', [ObjectiveController::class, 'destroyCompetency'])->whereNumber(['id', 'competencyId']);
+    Route::get('org/objectives/{id}/gap', [ObjectiveController::class, 'gap'])->whereNumber('id');
+    Route::post('org/objectives/{id}/training-plan', [ObjectiveController::class, 'generatePlan'])->whereNumber('id');
+    Route::get('org/training-plans/{planId}', [ObjectiveController::class, 'plan'])->whereNumber('planId');
+    Route::patch('org/training-plans/{planId}/items/{itemId}', [ObjectiveController::class, 'updatePlanItem'])->whereNumber(['planId', 'itemId']);
+    Route::post('org/training-plans/{planId}/approve', [ObjectiveController::class, 'approvePlan'])->whereNumber('planId');
+    Route::get('org/jobs', [OrgJobController::class, 'index']);
+    Route::post('org/jobs', [OrgJobController::class, 'store']);
+    Route::get('org/jobs/{id}', [OrgJobController::class, 'show'])->whereNumber('id');
+    Route::put('org/jobs/{id}', [OrgJobController::class, 'update'])->whereNumber('id');
+    Route::delete('org/jobs/{id}', [OrgJobController::class, 'destroy'])->whereNumber('id');
+    Route::post('org/jobs/{id}/extract-requirements', [OrgJobController::class, 'extract'])->whereNumber('id');
+});
+
+// Phase 2 — institution accounts (separate Sanctum guard; learner tokens are rejected here)
+Route::post('institution/register', [InstitutionAuthController::class, 'register']);
+Route::post('institution/login', [InstitutionAuthController::class, 'login']);
+Route::middleware('auth:institution')->prefix('institution')->group(function () {
+    Route::post('logout', [InstitutionAuthController::class, 'logout']);
+    Route::get('me', [InstitutionAuthController::class, 'me']);
+    Route::match(['put', 'post'], 'profile', [InstitutionAuthController::class, 'updateProfile']);
+    Route::get('courses', [InstitutionCourseController::class, 'index']);
+    Route::post('courses', [InstitutionCourseController::class, 'store']);
+    Route::get('courses/{id}', [InstitutionCourseController::class, 'show'])->whereNumber('id');
+    Route::put('courses/{id}', [InstitutionCourseController::class, 'update'])->whereNumber('id');
+    Route::delete('courses/{id}', [InstitutionCourseController::class, 'destroy'])->whereNumber('id');
+    Route::get('applications', [InstitutionApplicationController::class, 'index']);
+    Route::get('applications/{id}', [InstitutionApplicationController::class, 'show'])->whereNumber('id');
+    Route::patch('applications/{id}/status', [InstitutionApplicationController::class, 'updateStatus'])->whereNumber('id');
+    Route::post('applications/{id}/complete', [InstitutionApplicationController::class, 'complete'])->whereNumber('id');
+});
