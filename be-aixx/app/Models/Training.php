@@ -97,4 +97,10 @@ class Training extends Model
     {
         return $this->hasOne(PathwayLevel::class);
     }
+
+    /** Skills this course builds (career platform: used to recommend courses for skill gaps). */
+    public function skills()
+    {
+        return $this->belongsToMany(Skill::class, 'training_skills')->withPivot('level')->withTimestamps();
+    }
 }

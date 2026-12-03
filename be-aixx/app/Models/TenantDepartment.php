@@ -29,4 +29,9 @@ class TenantDepartment extends Model
 
         return (int) round(($this->completed_count / $this->employees_count) * 100);
     }
+
+    public function employees()
+    {
+        return $this->hasMany(Student::class, 'tenant_department_id');
+    }
 }
