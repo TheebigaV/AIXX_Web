@@ -8,6 +8,7 @@ class LearningAssignment extends Model
 {
     protected $fillable = [
         'tenant_id',
+        'student_id',
         'department',
         'training_id',
         'training_module_id',

@@ -15,6 +15,11 @@ return [
             'driver' => 'sanctum',
             'provider' => 'users',
         ],
+        'institution' => [
+            'driver' => 'sanctum',
+            'provider' => 'institution_users',
+        ],
+
         'student' => [
             'driver' => 'sanctum',
             'provider' => 'students',
@@ -29,6 +34,11 @@ return [
         'students' => [
             'driver' => 'eloquent',
             'model' => App\Models\Student::class,
+        ],
+
+        'institution_users' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\InstitutionUser::class,
         ],
     ],
 
