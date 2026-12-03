@@ -25,6 +25,7 @@ class AssignmentStatusService
             ->where('is_active', true)
             ->where('tenant_id', $student->tenant_id ?? 0)
             ->where(fn ($q) => $q->whereNull('department')->orWhere('department', $student->department))
+            ->where(fn ($q) => $q->whereNull('student_id')->orWhere('student_id', $student->id))
             ->with(['training:id,name,slug', 'module:id,training_id,module_index,title', 'module.training:id,slug'])
             ->orderByRaw('due_date is null')
             ->orderBy('due_date');
@@ -34,7 +35,8 @@ class AssignmentStatusService
     public function targetsOf(LearningAssignment $a): Builder
     {
         return Student::where('tenant_id', $a->tenant_id)
-            ->when($a->department, fn ($q) => $q->where('department', $a->department));
+            ->when($a->department, fn ($q) => $q->where('department', $a->department))
+            ->when($a->student_id, fn ($q) => $q->where('id', $a->student_id));
     }
 
     /** @return array{status: string, completed_at: ?Carbon, expires_at: ?Carbon, acknowledged: bool, acknowledged_at: ?Carbon} */

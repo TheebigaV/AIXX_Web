@@ -164,7 +164,7 @@ class LearnerProfileController extends Controller
             'certificates' => $certificates,
             'next_steps' => $courses->flatMap(fn (Training $t) => $this->progress->nextStepsFor($student, $t, $lang))->values(),
             'reminder' => self::QUALIFICATION_REMINDER,
-        ]]);
+        ] + \App\Http\Controllers\Api\Mobile\Career\CareerPassportController::careerSection($student)]);
     }
 
     /** Requested curriculum course, or every curriculum course the learner has started. Null = unknown course. */

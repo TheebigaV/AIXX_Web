@@ -36,6 +36,8 @@ class AiGenerationRun extends Model
         'cost_usd',
         'error',
         'requested_by',
+        'student_id',
+        'tenant_id',
         'started_at',
         'completed_at',
     ];

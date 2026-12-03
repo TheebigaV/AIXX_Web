@@ -186,6 +186,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('training-modules/{id}/publish-approved', [QuestionReviewController::class, 'publishApproved'])->whereNumber('id');
 
         // Payments reconciliation
+        // Institutions (career platform phase 2): approve before their courses go public
+        Route::get('institutions', [\App\Http\Controllers\Admin\InstitutionAdminController::class, 'index']);
+        Route::patch('institutions/{id}/status', [\App\Http\Controllers\Admin\InstitutionAdminController::class, 'updateStatus'])->whereNumber('id');
+
         Route::get('payments', [AdminPaymentController::class, 'index']);
 
         // Analytics

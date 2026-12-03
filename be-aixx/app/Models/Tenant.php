@@ -17,6 +17,10 @@ class Tenant extends Model
         'contact_email',
         'target_completion_date',
         'status',
+        'industry',
+        'size_band',
+        'description',
+        'registered_by_student_id',
     ];
 
     protected $casts = [
