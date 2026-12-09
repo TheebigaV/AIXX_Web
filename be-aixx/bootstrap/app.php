@@ -12,10 +12,20 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
-            Route::middleware('api')->prefix('api')->group(base_path('routes/mobile.php'));
+            // Learner/mobile routes authenticate with Sanctum bearer tokens only, so they use the
+            // "token-api" group: no cookie session and no CSRF check, even for browser requests from
+            // a SANCTUM_STATEFUL_DOMAINS origin (e.g. the web frontend on localhost:3000).
+            Route::middleware('token-api')->prefix('api')->group(base_path('routes/mobile.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // Same as the "api" group minus Sanctum's EnsureFrontendRequestsAreStateful (session + CSRF).
+        // Without a session, auth:student / auth:institution can only resolve a user from the bearer
+        // token, never from an admin's web session cookie in the same browser.
+        $middleware->group('token-api', [
+            \Illuminate\Routing\Middleware\SubstituteBindings::class,
+        ]);
+
         $middleware->validateCsrfTokens(except: [
             'api/login', 'api/forgot-password', 'api/reset-password', 'api/inquiries', 'api/submit-contact-form', 'api/admin/*', 'api/certificate/*', 'api/student/*'
         ]);
