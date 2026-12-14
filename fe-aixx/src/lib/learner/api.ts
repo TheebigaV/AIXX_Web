@@ -12,6 +12,16 @@ const getBaseUrl = () => {
 
 const SIGNIN_PATH = "/signin";
 
+declare module "axios" {
+  interface AxiosRequestConfig {
+    /**
+     * On 401, still clear the token but do not redirect to /signin.
+     * For background checks (e.g. loading GET me on a public page) and logout.
+     */
+    skipAuthRedirect?: boolean;
+  }
+}
+
 export const learnerApi = axios.create({
   baseURL: getBaseUrl(),
   withCredentials: false,
@@ -37,7 +47,7 @@ learnerApi.interceptors.response.use(
       clearLearnerToken();
 
       const { pathname, search } = window.location;
-      if (pathname !== SIGNIN_PATH) {
+      if (pathname !== SIGNIN_PATH && !error.config?.skipAuthRedirect) {
         const redirect = encodeURIComponent(`${pathname}${search}`);
         window.location.assign(`${SIGNIN_PATH}?redirect=${redirect}`);
       }
