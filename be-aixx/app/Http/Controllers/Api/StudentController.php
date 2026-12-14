@@ -58,6 +58,12 @@ class StudentController extends Controller
 
         $student->update(['last_login_at' => Carbon::now()]);
 
+        // `token` stays the uuid for the existing web pages. A verified student also gets
+        // `access_token`, the same Sanctum bearer token the learner (mobile) APIs accept.
+        // Unverified students get none, matching POST /api/auth/login, and should verify
+        // through POST /api/auth/resend-otp + /api/auth/verify-otp.
+        $verified = (bool) $student->email_verified_at;
+
         return response()->json([
             'message' => 'Login successful!',
             'token' => $student->uuid,
@@ -65,6 +71,9 @@ class StudentController extends Controller
             'email' => $student->email,
             'registration_id' => $student->registration_id,
             'last_login_at' => $student->last_login_at?->toIso8601String(),
+            'access_token' => $verified ? $student->createToken('web')->plainTextToken : null,
+            'token_type' => $verified ? 'Bearer' : null,
+            'requires_verification' => !$verified,
         ], 200);
     }
 

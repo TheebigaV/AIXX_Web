@@ -147,4 +147,31 @@ class ProductController extends Controller
         $product->delete();
         return response()->json(['message' => 'Product deleted successfully']);
     }
+
+    /**
+     * GET /api/admin/products/all — Every product without pagination (for dropdowns).
+     */
+    public function all(): JsonResponse
+    {
+        $products = Product::with(['category', 'mainProductImage', 'subProductImages'])
+            ->orderBy('id', 'desc')
+            ->get();
+
+        return response()->json(['data' => $products]);
+    }
+
+    /**
+     * DELETE /api/admin/products/{productId}/images/{imageId} — Remove one image of this product.
+     */
+    public function destroyImage(string $productId, string $imageId): JsonResponse
+    {
+        $product = Product::findOrFail($productId);
+
+        $image = \App\Models\Document::where('documentable_type', get_class($product))
+            ->where('documentable_id', $product->id)
+            ->findOrFail($imageId);
+        $image->delete();
+
+        return response()->json(['message' => 'Product image deleted successfully']);
+    }
 }

@@ -72,4 +72,16 @@ class CategoryController extends Controller
         }
         return new CategoryResource($category);
     }
+
+    /**
+     * GET /api/categories/{id} — One active category by id (the slug route is categories/{slug}/by-slug).
+     */
+    public function showById(string $id): CategoryResource
+    {
+        $category = $this->categoryService->find($id);
+        if (!$category || !$category->is_active) {
+            abort(404, 'Category not found');
+        }
+        return new CategoryResource($category);
+    }
 }

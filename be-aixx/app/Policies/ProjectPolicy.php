@@ -19,8 +19,11 @@ class ProjectPolicy
      */
     public function before($user, $ability)
     {
+        // projects-viewany / projects-view / projects-create / projects-update / projects-delete.
+        // Guard-independent check: admin API calls run under the 'sanctum' guard while the
+        // permissions are stored under 'web' (hasPermissionTo would throw there).
         $ability = 'projects-' . Str::slug($ability, '-');
-        if (!$user->hasPermissionTo($ability)) {
+        if (!\App\Services\ModuleCreator\Governance::allows($user, $ability)) {
             return false;
         }
     }

@@ -128,7 +128,7 @@ class ProjectService
      * @param string $id
      * @return bool
      */
-    public function destotyImage(string $id): bool
+    public function destroyImage(string $id): bool
     {
         return $this->documentService->delete($id);
     }

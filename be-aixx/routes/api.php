@@ -31,6 +31,8 @@ use App\Http\Controllers\Admin\QuestionQualityController;
 use App\Http\Controllers\Admin\ModuleCreatorController;
 use App\Http\Controllers\Admin\QuestionReviewController;
 use App\Http\Controllers\Admin\ContentDraftController;
+use App\Http\Controllers\Admin\ProjectController as AdminProjectController;
+use App\Support\AdminPermissions;
 
 
 
@@ -86,7 +88,14 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('categories', CategoryController::class);
 
         // Products
+        Route::get('products/all', [ProductController::class, 'all']);
+        Route::delete('products/{productId}/images/{imageId}', [ProductController::class, 'destroyImage'])->whereNumber(['productId', 'imageId']);
         Route::apiResource('products', ProductController::class);
+
+        // Projects
+        Route::get('projects/all', [AdminProjectController::class, 'all']);
+        Route::delete('projects/{projectId}/images/{imageId}', [AdminProjectController::class, 'destroyImage'])->whereNumber(['projectId', 'imageId']);
+        Route::apiResource('projects', AdminProjectController::class);
 
         // Trainings
         Route::get('trainings/all', [TrainingController::class, 'all']);
@@ -109,41 +118,55 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::apiResource('certificate-registrations', CertificateRegistrationController::class)->only(['index', 'destroy']);
 
         // Students (public sign-up / sign-in)
-        Route::apiResource('students', AdminStudentController::class)->only(['index', 'destroy']);
+        Route::apiResource('students', AdminStudentController::class)->only(['index', 'destroy'])
+            ->middleware('admin.can:' . AdminPermissions::STUDENTS);
 
         // Tenants (Enterprise / B2B mobile learners)
+        Route::middleware('admin.can:' . AdminPermissions::TENANTS)->group(function () {
         Route::get('tenants', [TenantController::class, 'index']);
         Route::post('tenants', [TenantController::class, 'store']);
         Route::get('tenants/{id}/dashboard', [TenantController::class, 'dashboard']);
         Route::get('tenants/{id}/departments', [TenantController::class, 'departments']);
         Route::patch('tenants/{id}/target', [TenantController::class, 'setTarget']);
         Route::get('tenants/{id}/recommended-actions', [TenantController::class, 'recommendedActions']);
+        });
 
         // Ambassadors (Commercial & Payouts) — admin management
+        Route::middleware('admin.can:' . AdminPermissions::AMBASSADORS)->group(function () {
         Route::get('ambassadors', [AdminAmbassadorController::class, 'index']);
         Route::patch('ambassadors/{id}/status', [AdminAmbassadorController::class, 'updateStatus']);
         Route::patch('ambassadors/{id}/commission', [AdminAmbassadorController::class, 'updateCommission']);
         Route::post('ambassadors/{id}/payout', [AdminAmbassadorController::class, 'payout']);
+        });
 
         // Course CMS — question library
+        Route::middleware('admin.can:' . AdminPermissions::QUESTION_LIBRARY)->group(function () {
         Route::get('course-cms/questions', [CourseCmsController::class, 'questions']);
         Route::patch('course-cms/questions/{id}/status', [CourseCmsController::class, 'updateQuestionStatus']);
+        });
 
         // Contributors
+        Route::middleware('admin.can:' . AdminPermissions::CONTRIBUTORS)->group(function () {
         Route::get('contributors', [ContributorController::class, 'index']);
         Route::get('contributors/{id}', [ContributorController::class, 'show']);
+        });
 
-        // Certificate issuance (manual)
+        // Certificates: list, manual issue, revoke
+        Route::middleware('admin.can:' . AdminPermissions::CERTIFICATES)->group(function () {
+        Route::get('certificates', [AdminCertificateController::class, 'index']);
         Route::post('certificate/issue', [AdminCertificateController::class, 'issue']);
         Route::patch('certificate/{id}/revoke', [AdminCertificateController::class, 'revoke']);
+        });
 
         // Enterprise learning assignments + manager report
+        Route::middleware('admin.can:' . AdminPermissions::LEARNING_ASSIGNMENTS)->group(function () {
         Route::get('learning-assignments', [LearningAssignmentController::class, 'index']);
         Route::post('learning-assignments', [LearningAssignmentController::class, 'store']);
         Route::get('learning-assignments/{id}', [LearningAssignmentController::class, 'show'])->whereNumber('id');
         Route::put('learning-assignments/{id}', [LearningAssignmentController::class, 'update'])->whereNumber('id');
         Route::delete('learning-assignments/{id}', [LearningAssignmentController::class, 'destroy'])->whereNumber('id');
         Route::get('learning-assignments/{id}/report', [LearningAssignmentController::class, 'report'])->whereNumber('id');
+        });
 
         // Structured curriculum content, certification blueprint and question quality
         Route::get('trainings/{id}/blueprint', [CurriculumContentController::class, 'showBlueprint'])->whereNumber('id');
@@ -187,13 +210,15 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Payments reconciliation
         // Institutions (career platform phase 2): approve before their courses go public
+        Route::middleware('admin.can:' . AdminPermissions::INSTITUTIONS)->group(function () {
         Route::get('institutions', [\App\Http\Controllers\Admin\InstitutionAdminController::class, 'index']);
         Route::patch('institutions/{id}/status', [\App\Http\Controllers\Admin\InstitutionAdminController::class, 'updateStatus'])->whereNumber('id');
+        });
 
-        Route::get('payments', [AdminPaymentController::class, 'index']);
+        Route::get('payments', [AdminPaymentController::class, 'index'])->middleware('admin.can:' . AdminPermissions::PAYMENTS);
 
         // Analytics
-        Route::get('analytics/funnel', [AdminAnalyticsController::class, 'funnel']);
+        Route::get('analytics/funnel', [AdminAnalyticsController::class, 'funnel'])->middleware('admin.can:' . AdminPermissions::ANALYTICS);
     });
 });
 
@@ -202,9 +227,17 @@ Route::middleware('auth:sanctum')->group(function () {
 // Public Routes (Accessible by both guests and authenticated users)
 Route::get('banners/all', [\App\Http\Controllers\Guest\BannerController::class, 'all']);
 Route::get('banners', [\App\Http\Controllers\Guest\BannerController::class,'index']);
+Route::get('banners/{id}', [\App\Http\Controllers\Guest\BannerController::class, 'show'])->whereNumber('id');
 Route::get('categories/{slug}/by-slug', [\App\Http\Controllers\Guest\CategoryController::class, 'show']);
 Route::get('categories/all', [\App\Http\Controllers\Guest\CategoryController::class, 'all']);
 Route::get('categories', [\App\Http\Controllers\Guest\CategoryController::class,'index']);
+Route::get('categories/{id}', [\App\Http\Controllers\Guest\CategoryController::class, 'showById'])->whereNumber('id');
+// Projects (public)
+Route::get('projects', [\App\Http\Controllers\Guest\ProjectController::class, 'index']);
+Route::get('projects/all', [\App\Http\Controllers\Guest\ProjectController::class, 'all']);
+Route::get('projects/random/{count}', [\App\Http\Controllers\Guest\ProjectController::class, 'getRandom'])->whereNumber('count');
+Route::get('projects/{slug}/by-slug', [\App\Http\Controllers\Guest\ProjectController::class, 'show']);
+Route::get('projects/{id}', [\App\Http\Controllers\Guest\ProjectController::class, 'showById'])->whereNumber('id');
 Route::get('trainings/all', [\App\Http\Controllers\Guest\TrainingController::class, 'all']);
 Route::get('courses', [CourseController::class, 'index']);
 Route::get('courses/hub', [CourseController::class, 'hub']);
@@ -219,6 +252,8 @@ Route::get('trainings/{slug}/modules', [\App\Http\Controllers\Guest\TrainingCont
 Route::post('inquiries', [\App\Http\Controllers\Guest\InquiryController::class, 'store']);
 Route::post('submit-contact-form', [\App\Http\Controllers\Guest\InquiryController::class, 'submitContact']);
 Route::get('products', [App\Http\Controllers\Api\ProductController::class, 'index']);
+Route::get('products/all', [App\Http\Controllers\Api\ProductController::class, 'all']);
+Route::get('products/random/{count}', [App\Http\Controllers\Api\ProductController::class, 'random'])->whereNumber('count');
 Route::get('products/{slug}/by-slug', [App\Http\Controllers\Api\ProductController::class, 'show']);
 Route::get('settings', [\App\Http\Controllers\SettingController::class, 'index']);
 
@@ -237,6 +272,7 @@ Route::post('certificate/submit-test', [\App\Http\Controllers\Api\CertificateCon
 Route::get('certificate/profile', [\App\Http\Controllers\Api\CertificateController::class, 'getCandidateProfile']);
 Route::put('certificate/profile', [\App\Http\Controllers\Api\CertificateController::class, 'updateCandidateProfile']);
 Route::get('certificate/my-courses', [\App\Http\Controllers\Api\CertificateController::class, 'getMyCourses']);
+Route::get('certificate/course-details', [\App\Http\Controllers\Api\CertificateController::class, 'courseDetails']);
 Route::post('certificate/enroll-course', [\App\Http\Controllers\Api\CertificateController::class, 'enrollCourse']);
 Route::post('certificate/unenroll-course', [\App\Http\Controllers\Api\CertificateController::class, 'unenrollCourse']);
 

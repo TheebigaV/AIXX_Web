@@ -27,6 +27,9 @@ class SetupPermissionsController extends Controller
             }
         }
 
+        // Admin areas guarded by the admin.can middleware (tenants, payments, certificates, ...)
+        $permissions = array_merge($permissions, \App\Support\AdminPermissions::ALL, \App\Support\AdminPermissions::PROJECTS);
+
         foreach ($permissions as $permission) {
             Permission::updateOrCreate(['name' => $permission]);
         }
