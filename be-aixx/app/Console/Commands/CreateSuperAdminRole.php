@@ -7,6 +7,7 @@ use Illuminate\Console\Command;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 
 class CreateSuperAdminRole extends Command
@@ -16,14 +17,16 @@ class CreateSuperAdminRole extends Command
      *
      * @var string
      */
-    protected $signature = 'app:create-super-admin-role';
+    protected $signature = 'app:create-super-admin-role
+        {--email=cs@aixx.com.sg : Super admin account to create or update}
+        {--password= : Password for a NEW account (default: random, printed once)}';
 
     /**
      * The console command description.
      *
      * @var string
      */
-    protected $description = 'Command description';
+    protected $description = 'Create the Super Admin role with every permission and give it to an admin account';
 
     /**
      * Execute the console command.
@@ -41,15 +44,21 @@ class CreateSuperAdminRole extends Command
 
         $this->givePermissions($role, $permissions);
 
-        $user = User::where('email', 'cs@aixx.com.sg')->first();
+        // No password in the code: an existing account keeps its password; a new account gets
+        // --password, or a random one that is printed once.
+        $email = (string) $this->option('email');
+        $user = User::where('email', $email)->first();
         if (!$user) {
-            $user = User::firstOrCreate([
-                    'name' => 'Super Admin',
-                    'email' => 'cs@aixx.com.sg',
-                    'email_verified_at'=> Carbon::now()->toDateTimeString(),
-                    'password' => Hash::make('12345678'),
-                ]
-            );
+            $password = $this->option('password') ?: Str::password(20);
+            $user = User::create([
+                'name' => 'Super Admin',
+                'email' => $email,
+                'email_verified_at' => Carbon::now()->toDateTimeString(),
+                'password' => Hash::make($password),
+            ]);
+            if (!$this->option('password')) {
+                $this->warn("Created {$email} with password: {$password}  (shown once, save it)");
+            }
         }
 
         $user->removeRole($role);

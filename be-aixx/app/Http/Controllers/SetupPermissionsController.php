@@ -3,70 +3,47 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Admin\PermissionSetupService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
-
 
 class SetupPermissionsController extends Controller
 {
-    public function setup(Request $request)
+    /**
+     * GET /api/setup-permissions — re-creates the admin permissions and gives them to the
+     * Super Admin role. Only an admin who is already Super Admin may call it, and it gives
+     * no role to anyone (it used to make any signed-in admin a Super Admin).
+     */
+    public function setup(Request $request, PermissionSetupService $setup): JsonResponse
     {
-        // Reset cached permissions
-        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+        $user = $request->user();
 
-        // Create all permissions
-        $entities = ['users', 'roles', 'categories', 'banners', 'settings', 'training', 'products', 'inquiries'];
-        $actions = ['view', 'viewany', 'create', 'update', 'delete'];
-
-        $permissions = ['dashboard-view'];
-
-        foreach ($entities as $entity) {
-            foreach ($actions as $action) {
-                $permissions[] = $entity . '-' . $action;
-            }
+        if (!$user instanceof User || !$user->hasRole('Super Admin')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only a Super Admin can run the permission setup.',
+            ], 403);
         }
 
-        // Admin areas guarded by the admin.can middleware (tenants, payments, certificates, ...)
-        $permissions = array_merge($permissions, \App\Support\AdminPermissions::ALL, \App\Support\AdminPermissions::PROJECTS);
-
-        foreach ($permissions as $permission) {
-            Permission::updateOrCreate(['name' => $permission]);
-        }
-
-        // Module Creator permissions and governance roles (SME, ECS, content release, AI admin)
-        (new \Database\Seeders\CurriculumGovernanceSeeder())->run();
-
-        // Create Super Admin role
-        $role = Role::updateOrCreate(['name' => 'Super Admin']);
-        $role->givePermissionTo(Permission::all());
-
-        // Assign to authenticated user or admin accounts
-        $users = array_filter([
-            auth()->user(),
-            User::where('email', 'admin@example.com')->first(),
-            User::where('email', 'admin@gmail.com')->first(),
-        ]);
-
-        foreach ($users as $user) {
-            $user->assignRole($role);
-        }
+        $result = $setup->run();
 
         return response()->json([
             'success' => true,
-            'message' => "All permissions assigned to admin accounts",
-            'permissions_count' => count($permissions),
+            'message' => 'Permissions created and given to the Super Admin role.',
+            'permissions_count' => $result['permissions_count'],
         ]);
-
-        return response()->json([
-            'success' => false,
-            'error' => 'No user found to assign permissions',
-        ], 404);
     }
 
-    public function setupNoAuth()
+    /**
+     * GET /api/setup-permissions-now — disabled. It needed no login and made the demo
+     * admin accounts Super Admin. Use the server command instead:
+     *   php artisan app:setup-permissions --email=<admin email>
+     */
+    public function setupNoAuth(): JsonResponse
     {
-        // No auth required - for initial setup only
-        return $this->setup(request());
+        return response()->json([
+            'success' => false,
+            'message' => 'This endpoint is disabled. Run "php artisan app:setup-permissions --email=<admin email>" on the server.',
+        ], 410);
     }
 }

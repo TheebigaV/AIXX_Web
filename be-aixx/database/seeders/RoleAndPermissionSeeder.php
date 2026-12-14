@@ -49,8 +49,12 @@ class RoleAndPermissionSeeder extends Seeder
         $corporateAdmin = Role::updateOrCreate(['name' => 'Corporate Admin']);
         $corporateAdmin->givePermissionTo(Permission::all());
 
-        // Assign to all admin users
-        foreach (['admin@example.com', 'admin@gmail.com'] as $email) {
+        // Give Super Admin to the local seeded admins (UsersTableSeeder). Never in production:
+        // these demo emails must not become super admins on a live site.
+        if (app()->isProduction()) {
+            return;
+        }
+        foreach (array_keys(UsersTableSeeder::ADMINS) as $email) {
             $user = User::where('email', $email)->first();
             if ($user) {
                 $user->assignRole($superAdmin);

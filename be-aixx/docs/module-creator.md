@@ -62,7 +62,8 @@ review workflow; publishing writes them into the live module (uploaded scenario 
 ## Permissions and roles
 
 Run `php artisan db:seed --class=CurriculumGovernanceSeeder` (also part of `DatabaseSeeder` and the
-`/setup-permissions` endpoint, which gives Super Admin everything).
+`php artisan app:setup-permissions` command, which gives Super Admin everything; add
+`--email=<admin>` to make that admin Super Admin).
 
 | Permission | Allows | Role |
 |---|---|---|
