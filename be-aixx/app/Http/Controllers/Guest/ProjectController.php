@@ -56,11 +56,12 @@ class ProjectController extends Controller
         );
     }
 
-    public function getRandom(Request $request): ProjectCollection
+    public function getRandom(Request $request, ?int $count = null): ProjectCollection
     {
+        // GET /api/projects/random/{count}; ?per_page= still works when no count is given.
         return new ProjectCollection(
             $this->projectService->random(
-                $request->get('per_page', 15),
+                max(1, min($count ?? (int) $request->get('per_page', 15), 50)),
                 ['id', 'title', 'date', 'slug', 'description',]
             )
         );
@@ -79,5 +80,15 @@ class ProjectController extends Controller
         return new ProjectResource($project);
     }
 
-
+    /**
+     * GET /api/projects/{id} — One active project by id (the slug route is projects/{slug}/by-slug).
+     */
+    public function showById(string $id): ProjectResource
+    {
+        $project = $this->projectService->find($id);
+        if (!$project || !$project->is_active) {
+            abort(404, 'Project not found');
+        }
+        return new ProjectResource($project);
+    }
 }

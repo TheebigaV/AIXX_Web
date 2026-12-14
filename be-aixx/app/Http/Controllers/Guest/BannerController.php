@@ -63,4 +63,15 @@ class BannerController extends Controller
         );
     }
 
+    /**
+     * GET /api/banners/{id} — One active banner.
+     */
+    public function show(string $id): \App\Http\Resources\Guest\Banner\BannerResource
+    {
+        $banner = $this->bannerService->find($id);
+        if (!$banner || !$banner->is_active) {
+            abort(404, 'Banner not found');
+        }
+        return new \App\Http\Resources\Guest\Banner\BannerResource($banner);
+    }
 }

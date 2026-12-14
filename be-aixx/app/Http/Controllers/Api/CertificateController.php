@@ -237,6 +237,35 @@ class CertificateController extends Controller
     }
 
     /**
+     * GET /api/certificate/course-details?registration_id=...&course_id=...
+     * One course from the candidate's list (same item format as my-courses).
+     * Without course_id the first course is returned. 404 when nothing matches.
+     */
+    public function courseDetails(Request $request)
+    {
+        $identifier = $request->query('registration_id') ?? $request->query('token');
+
+        if (!$identifier) {
+            return response()->json(['message' => 'registration_id or token is required.'], 400);
+        }
+
+        $candidate = Student::where('registration_id', $identifier)
+            ->orWhere('uuid', $identifier)
+            ->first();
+
+        $courses = $candidate ? $this->formatStudentCourses($candidate) : [];
+        $courseId = $request->query('course_id');
+
+        $course = collect($courses)->first(fn ($c) => $courseId === null || (string) $c['course_id'] === (string) $courseId);
+
+        if (!$course) {
+            return response()->json(['message' => 'Course not found.'], 404);
+        }
+
+        return response()->json($course, 200);
+    }
+
+    /**
      * Format all courses for a candidate
      */
     protected function formatStudentCourses(Student $candidate): array

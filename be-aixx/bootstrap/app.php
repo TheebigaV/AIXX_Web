@@ -16,9 +16,16 @@ return Application::configure(basePath: dirname(__DIR__))
             // "token-api" group: no cookie session and no CSRF check, even for browser requests from
             // a SANCTUM_STATEFUL_DOMAINS origin (e.g. the web frontend on localhost:3000).
             Route::middleware('token-api')->prefix('api')->group(base_path('routes/mobile.php'));
+            // Extra learner endpoints for the web (same bearer-token rules as mobile; routes/mobile.php is unchanged).
+            Route::middleware('token-api')->prefix('api')->group(base_path('routes/learner-web.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
+        // admin.can:<permission> — admin areas that need a specific permission (see App\Support\AdminPermissions).
+        $middleware->alias([
+            'admin.can' => \App\Http\Middleware\EnsureAdminPermission::class,
+        ]);
+
         // Same as the "api" group minus Sanctum's EnsureFrontendRequestsAreStateful (session + CSRF).
         // Without a session, auth:student / auth:institution can only resolve a user from the bearer
         // token, never from an admin's web session cookie in the same browser.

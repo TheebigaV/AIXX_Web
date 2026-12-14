@@ -133,11 +133,12 @@ class ProjectController extends Controller
      * @return JsonResponse
      * @throws AuthorizationException
      */
-    public function destotyImage(DeleteDocumentRequest $request, string $projectId, string $imageId): JsonResponse
+    public function destroyImage(DeleteDocumentRequest $request, string $projectId, string $imageId): JsonResponse
     {
         $project = $this->projectService->find($projectId);
         $this->authorize('update', $project);
-        $this->projectService->destotyImage($imageId);
+        abort_unless(\App\Models\Document::whereKey($imageId)->where('documentable_type', get_class($project))->where('documentable_id', $project->id)->exists(), 404, 'Image not found for this project.');
+        $this->projectService->destroyImage($imageId);
         return response()->json([
             'message' => 'Project image deleted successfully'
         ]);

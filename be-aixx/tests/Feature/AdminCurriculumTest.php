@@ -33,7 +33,10 @@ class AdminCurriculumTest extends TestCase
 
     protected function actingAsAdmin(): void
     {
-        Sanctum::actingAs(User::factory()->create(), ['*'], 'sanctum');
+        $admin = User::factory()->create();
+        // learning-assignments needs this permission (admin.can middleware); the curriculum endpoints need none.
+        $admin->givePermissionTo(\App\Support\AdminPermissions::LEARNING_ASSIGNMENTS);
+        Sanctum::actingAs($admin, ['*'], 'sanctum');
     }
 
     protected function makeStudent(array $attrs = []): Student

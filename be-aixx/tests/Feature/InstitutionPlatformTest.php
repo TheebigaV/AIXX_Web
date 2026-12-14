@@ -42,6 +42,7 @@ class InstitutionPlatformTest extends CareerPlatformTestCase
 
         $this->app['auth']->forgetGuards();
         $admin = User::factory()->create();
+        $admin->givePermissionTo(\App\Support\AdminPermissions::INSTITUTIONS);
         $this->actingAs($admin, 'sanctum')->patchJson("/api/admin/institutions/{$inst->id}/status", ['status' => 'approved'])->assertOk()->assertJsonPath('data.status', 'approved');
 
         $this->getJson('/api/institution-courses?delivery_mode=hybrid&max_fee=200000')->assertOk()->assertJsonPath('data.total', 1);
