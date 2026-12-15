@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import React from "react";
 import {AuthProvider} from "@/context/AuthContext";
+import {LearnerAuthProvider} from "@/context/LearnerAuthContext";
 
 export default function AuthLayout({
                                        children,
@@ -14,6 +15,7 @@ export default function AuthLayout({
 }) {
     return (
         <AuthProvider>
+            <LearnerAuthProvider>
             <div className="relative bg-white z-1 dark:bg-gray-900">
                 <ThemeProvider>
                     <div className="relative flex w-full h-screen dark:bg-gray-900">
@@ -43,6 +45,7 @@ export default function AuthLayout({
                     </div>
                 </ThemeProvider>
             </div>
+            </LearnerAuthProvider>
         </AuthProvider>
     );
 }

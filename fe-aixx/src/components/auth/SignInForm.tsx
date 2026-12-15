@@ -10,10 +10,13 @@ import Button from "@/components/ui/button/Button";
 import {EyeCloseIcon, EyeIcon} from "@/icons";
 import {toast} from "react-toastify";
 import {useRouter, useSearchParams} from "next/navigation";
-import { loginStudent, persistStudentSession } from "@/services/studentService";
+import {useLearnerAuth} from "@/context/LearnerAuthContext";
+import {verificationRequired} from "@/lib/learner/auth";
+import {parseApiError} from "@/lib/learner/api";
 
 export default function SignInForm() {
     const {login} = useAuth();
+    const {login: learnerLogin} = useLearnerAuth();
     const router = useRouter();
     const searchParams = useSearchParams();
     const redirectTo = searchParams.get("redirect") || "/";
@@ -90,27 +93,37 @@ export default function SignInForm() {
             router.push(searchParams.get("redirect") || "/admin");
             return;
         } catch (adminError) {
-            // If Admin login fails, try Student login
+            // Not an admin account: sign in as a learner (POST /api/auth/login, bearer token)
             try {
-                const studentData = await loginStudent({ email, password });
-                persistStudentSession(studentData);
+                await learnerLogin({ email, password });
                 setFailedAttempts(0);
                 localStorage.removeItem("login-lock");
                 router.push(redirectTo === "/admin" ? "/" : redirectTo);
                 return;
-            } catch (studentError: any) {
-                const updatedFails = failedAttempts + 1;
-                if (updatedFails >= 5) {
-                    const lockUntil = Date.now() + 30 * 1000;
-                    localStorage.setItem("login-lock", JSON.stringify({failed: updatedFails, lockUntil}));
-                    setIsLocked(true);
-                    setLockEndTime(lockUntil);
-                    setCountdown(30);
-                } else {
-                    localStorage.setItem("login-lock", JSON.stringify({failed: updatedFails}));
-                    setFailedAttempts(updatedFails);
+            } catch (learnerError: unknown) {
+                // Correct password but the email is not verified yet: not a failed attempt.
+                if (verificationRequired(learnerError)) {
+                    setGeneralError("Your email is not verified yet. Please verify your email to sign in.");
+                    return;
                 }
-                setGeneralError("Incorrect email or password.");
+
+                const { status, message } = parseApiError(learnerError);
+                const wrongCredentials = status === 422 || status === 401;
+
+                if (wrongCredentials) {
+                    const updatedFails = failedAttempts + 1;
+                    if (updatedFails >= 5) {
+                        const lockUntil = Date.now() + 30 * 1000;
+                        localStorage.setItem("login-lock", JSON.stringify({failed: updatedFails, lockUntil}));
+                        setIsLocked(true);
+                        setLockEndTime(lockUntil);
+                        setCountdown(30);
+                    } else {
+                        localStorage.setItem("login-lock", JSON.stringify({failed: updatedFails}));
+                        setFailedAttempts(updatedFails);
+                    }
+                }
+                setGeneralError(wrongCredentials ? "Incorrect email or password." : message);
             }
         } finally {
             setLoading(false);
