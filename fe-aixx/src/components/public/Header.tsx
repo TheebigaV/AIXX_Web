@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useCategories from "@/hooks/public/useCategories";
 import CandidateDropdown from "@/components/header/CandidateDropdown";
+import { useLearnerAuth } from "@/context/LearnerAuthContext";
 
 const NAV_LINKS = [
   { label: "Home", href: "/" },
@@ -36,6 +37,12 @@ const Header = () => {
   const [candidateRegId, setCandidateRegId] = useState<string | null>(null);
   const [candidateEmail, setCandidateEmail] = useState<string | null>(null);
 
+  const { learner, logout: learnerLogout } = useLearnerAuth();
+  // Signed-in learner first, then the old certificate-flow keys (until those pages migrate).
+  const displayName = learner?.full_name ?? candidateName;
+  const displayRegId = learner ? learner.registration_id : candidateRegId;
+  const displayEmail = learner?.email ?? candidateEmail;
+
   useEffect(() => {
     const checkCandidateLogin = () => {
       setCandidateName(localStorage.getItem("aixx_candidate_name"));
@@ -48,6 +55,7 @@ const Header = () => {
   }, []);
 
   const handleCandidateLogout = () => {
+    learnerLogout();
     localStorage.removeItem("aixx_student_token");
     localStorage.removeItem("aixx_certificate_token");
     localStorage.removeItem("aixx_candidate_name");
@@ -291,9 +299,9 @@ const Header = () => {
 
             <div className="flex justify-center w-full border-t border-gray-100 pt-3">
               <CandidateDropdown 
-                candidateName={candidateName} 
-                candidateRegId={candidateRegId} 
-                candidateEmail={candidateEmail} 
+                candidateName={displayName} 
+                candidateRegId={displayRegId} 
+                candidateEmail={displayEmail} 
                 onLogout={handleCandidateLogout} 
               />
             </div>
