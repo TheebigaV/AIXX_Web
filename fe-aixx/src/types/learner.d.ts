@@ -52,6 +52,10 @@ export interface RegisterResponse {
   message: string;
   email: string;
   registration_id: string;
+  /** false when LEARNER_EMAIL_VERIFICATION is off: token and student are returned straight away. */
+  requires_verification?: boolean;
+  token?: string;
+  student?: LearnerProfile;
 }
 
 export interface LoginPayload {

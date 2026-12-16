@@ -29,6 +29,8 @@ class AuthController extends Controller
             'referral_code' => 'nullable|string|max:50',
         ]);
 
+        $verify = $this->emailVerificationEnabled();
+
         $student = Student::create([
             'uuid' => (string) Str::uuid(),
             'full_name' => $validated['full_name'],
@@ -36,8 +38,8 @@ class AuthController extends Controller
             'password' => Hash::make($validated['password']),
             'phone' => $validated['phone'] ?? null,
             'country' => $validated['country'] ?? null,
-            'otp_code' => $this->generateOtp(),
-            'otp_expires_at' => Carbon::now()->addMinutes(10),
+            'otp_code' => $verify ? $this->generateOtp() : null,
+            'otp_expires_at' => $verify ? Carbon::now()->addMinutes(10) : null,
         ]);
 
         $student->update(['registration_id' => 'AIXX-ALM-' . $student->id]);
@@ -57,12 +59,27 @@ class AuthController extends Controller
             }
         }
 
+        if (!$verify) {
+            // Email verification is turned off: no code is sent, sign the learner in straight away.
+            $student->update(['last_login_at' => Carbon::now()]);
+
+            return response()->json([
+                'message' => 'Registration successful!',
+                'email' => $student->email,
+                'registration_id' => $student->registration_id,
+                'requires_verification' => false,
+                'token' => $student->createToken('mobile')->plainTextToken,
+                'student' => $this->profile($student->fresh()),
+            ], 201);
+        }
+
         $student->notify(new MobileOtpNotification($student->otp_code, 'verification'));
 
         return response()->json([
             'message' => 'Registration successful! Please verify your email with the OTP we sent you.',
             'email' => $student->email,
             'registration_id' => $student->registration_id,
+            'requires_verification' => true,
         ], 201);
     }
 
@@ -115,6 +132,10 @@ class AuthController extends Controller
             return response()->json(['message' => 'This account is already verified.'], 409);
         }
 
+        if (!$this->emailVerificationEnabled()) {
+            return response()->json(['message' => 'Email verification is not required. You can log in now.'], 409);
+        }
+
         $student->update([
             'otp_code' => $this->generateOtp(),
             'otp_expires_at' => Carbon::now()->addMinutes(10),
@@ -143,7 +164,7 @@ class AuthController extends Controller
             ]);
         }
 
-        if (!$student->email_verified_at) {
+        if (!$student->email_verified_at && $this->emailVerificationEnabled()) {
             return response()->json([
                 'message' => 'Please verify your email before logging in.',
                 'requires_verification' => true,
@@ -277,6 +298,12 @@ class AuthController extends Controller
             'message' => 'Preferences updated successfully.',
             'preferences' => $student->fresh()->preferences,
         ], 200);
+    }
+
+    /** LEARNER_EMAIL_VERIFICATION (config/auth.php): send and require the sign-up email code. */
+    protected function emailVerificationEnabled(): bool
+    {
+        return (bool) config('auth.learner_email_verification', false);
     }
 
     protected function generateOtp(): string
