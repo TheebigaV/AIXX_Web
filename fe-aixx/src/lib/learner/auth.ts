@@ -19,7 +19,7 @@ import type {
 // Learner auth and profile calls (routes/mobile.php, the same APIs the mobile app uses).
 // Errors are thrown as axios errors: use parseApiError() from ./api for messages.
 
-/** POST /api/auth/register — creates the account and emails a 6-digit code. No token yet. */
+/** POST /api/auth/register — creates the account. With email verification on it emails a 6-digit code (no token yet); with it off it returns a token and the student. */
 export const register = (payload: RegisterPayload) =>
   learnerApi.post<RegisterResponse>("/auth/register", payload).then((r) => r.data);
 

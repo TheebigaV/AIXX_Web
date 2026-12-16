@@ -99,6 +99,12 @@ export default function SignUpForm() {
         email: email.trim(),
         password,
       });
+      // Email verification turned off on the server: already signed in, no code step.
+      if (response.token && response.student) {
+        await startSession(response.token, response.student);
+        router.push("/dashboard");
+        return;
+      }
       setRegisteredEmail(response.email || email.trim());
       setCode("");
       setCodeError("");

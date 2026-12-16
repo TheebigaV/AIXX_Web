@@ -52,4 +52,12 @@ return [
     ],
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
+
+    /*
+    | Learner (students) sign-up email verification. When true, /api/auth/register
+    | emails a 6-digit code and learners must verify before they can log in.
+    | When false, no code is sent: register returns a token straight away and
+    | login does not require a verified email. Turn on once SMTP is configured.
+    */
+    'learner_email_verification' => (bool) env('LEARNER_EMAIL_VERIFICATION', false),
 ];

@@ -72,6 +72,7 @@ class ApiSampleCaptureTest extends CareerPlatformTestCase
         Notification::fake();
         $this->seed(AircraftLoadControlSeeder::class);
         config(['services.maribank.webhook_secret' => 'test-secret']);
+        config(['auth.learner_email_verification' => true]); // capture the email-code flow
         $slug = self::SLUG;
         $course = Training::where('slug', $slug)->first();
         $L = 'Learner';
