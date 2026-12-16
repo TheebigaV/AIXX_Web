@@ -41,7 +41,8 @@ export default function CertificateQuestionsPage() {
             setQuestions(qRes.data);
             
             // Filter to only Free Courses and E-Learning for Question Bank
-            const relevantTrainings = tRes.data.filter((t: Training) => t.type === 'free_courses' || t.type === 'elearning');
+            const trainingList: Training[] = Array.isArray(tRes.data) ? tRes.data : (tRes.data?.data ?? []);
+            const relevantTrainings = trainingList.filter((t: Training) => t.type === 'free_courses' || t.type === 'elearning');
             setTrainings(relevantTrainings);
         } catch (error) {
             console.error('Error fetching data', error);

@@ -173,7 +173,7 @@ export function CourseModulePicker({
   const [modules, setModules] = useState<ModuleOption[]>([]);
 
   useEffect(() => {
-    moduleCreator.trainings().then(setTrainings).catch(() => setTrainings([]));
+    moduleCreator.trainings().then((list) => setTrainings(Array.isArray(list) ? list : [])).catch(() => setTrainings([]));
   }, []);
   useEffect(() => {
     if (!trainingId || hideModule) { setModules([]); return; }
