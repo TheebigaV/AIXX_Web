@@ -197,7 +197,10 @@ const clean = (params: Params) => Object.fromEntries(Object.entries(params).filt
 
 export const moduleCreator = {
   capabilities: () => api.get<{ data: Capabilities }>('/api/admin/module-creator/capabilities').then((r) => r.data.data),
-  trainings: () => api.get<TrainingOption[]>('/api/admin/trainings/all').then((r) => r.data),
+  // The admin course list is a Laravel resource collection: { data: [...] }.
+  trainings: () =>
+    api.get<{ data: TrainingOption[] } | TrainingOption[]>('/api/admin/trainings/all')
+      .then((r) => (Array.isArray(r.data) ? r.data : Array.isArray(r.data?.data) ? r.data.data : [])),
   modules: (trainingId: number) =>
     api.get<ModuleOption[]>('/api/admin/training-modules', { params: { training_id: trainingId } }).then((r) => r.data),
 
