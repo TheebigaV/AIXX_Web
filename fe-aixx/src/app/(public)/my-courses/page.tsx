@@ -3,40 +3,31 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import api from "@/lib/public/api";
+import LearnerGuard from "@/components/learner/LearnerGuard";
+import { useLearnerAuth } from "@/context/LearnerAuthContext";
+import { parseApiError } from "@/lib/learner/api";
 import { fetchMyCourses, enrollInCourse, unenrollFromCourse, Course } from "@/services/studentService";
 import { courses as catalogCourses, CourseItem } from "@/components/public/courseCatalogData";
-import { FaGraduationCap, FaCheckCircle, FaSearch, FaUser, FaBookOpen, FaPlusCircle, FaArrowRight, FaShieldAlt, FaTrashAlt } from "react-icons/fa";
+import { FaGraduationCap, FaCheckCircle, FaUser, FaBookOpen, FaPlusCircle, FaArrowRight, FaShieldAlt, FaTrashAlt } from "react-icons/fa";
 
 export default function MyCoursesPage() {
+  return (
+    <LearnerGuard>
+      <MyCourses />
+    </LearnerGuard>
+  );
+}
+
+function MyCourses() {
+  const { learner } = useLearnerAuth();
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"enrolled" | "catalog">("enrolled");
-  const [studentId, setStudentId] = useState<string>("");
-  const [inputStudentId, setInputStudentId] = useState<string>("");
-  const [candidateName, setCandidateName] = useState<string | null>(null);
   const [enrollingId, setEnrollingId] = useState<string | null>(null);
   const [unenrollingId, setUnenrollingId] = useState<string | null>(null);
   const [courseToRemove, setCourseToRemove] = useState<Course | null>(null);
   const [notification, setNotification] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [availableCourses, setAvailableCourses] = useState<CourseItem[]>(catalogCourses);
-
-  // Initialize session / student registration ID
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const regId = localStorage.getItem("aixx_candidate_reg_id") || 
-                    localStorage.getItem("aixx_student_token") || 
-                    localStorage.getItem("aixx_certificate_token");
-      const name = localStorage.getItem("aixx_candidate_name");
-
-      if (regId) {
-        setStudentId(regId);
-        setInputStudentId(regId);
-      }
-      if (name) {
-        setCandidateName(name);
-      }
-    }
-  }, []);
 
   // Dynamically fetch Admin-created courses from backend
   useEffect(() => {
@@ -80,76 +71,42 @@ export default function MyCoursesPage() {
     fetchAdminCourses();
   }, []);
 
-  // Fetch student's enrolled courses whenever studentId changes
-  const loadStudentCourses = async (idToFetch: string) => {
-    if (!idToFetch.trim()) return;
-    setLoading(true);
-    try {
-      const data = await fetchMyCourses(idToFetch.trim());
-      setCourses(data);
-    } catch (err) {
-      console.error("Failed to load courses:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Load the signed-in learner's courses
+  const learnerId = learner?.id;
   useEffect(() => {
-    if (studentId) {
-      loadStudentCourses(studentId);
-    } else {
-      setLoading(false);
-    }
-  }, [studentId]);
-
-  const handleLookupStudentId = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputStudentId.trim()) return;
-    setStudentId(inputStudentId.trim());
-    if (typeof window !== "undefined") {
-      localStorage.setItem("aixx_candidate_reg_id", inputStudentId.trim());
-    }
-    setNotification({
-      type: "success",
-      message: `Loaded courses for Student ID: ${inputStudentId.trim()}`,
-    });
-  };
+    if (!learnerId) return;
+    let active = true;
+    fetchMyCourses()
+      .then((data) => active && setCourses(data))
+      .catch((err) => active && setNotification({ type: "error", message: parseApiError(err, "Failed to load your courses.").message }))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [learnerId]);
 
   const handleEnroll = async (catalogCourse: CourseItem) => {
-    const targetStudentId = studentId || inputStudentId.trim();
-    if (!targetStudentId) {
-      setNotification({
-        type: "error",
-        message: "Please enter or verify your Student Registration ID first.",
-      });
-      return;
-    }
-
     setEnrollingId(catalogCourse.id);
     setNotification(null);
 
     try {
-      const res = await enrollInCourse(targetStudentId, {
+      const res = await enrollInCourse({
         id: catalogCourse.id,
         title: catalogCourse.title,
         description: catalogCourse.description,
       });
 
       setCourses(res.courses || []);
-      if (res.candidate_name) {
-        setCandidateName(res.candidate_name);
-      }
 
       setNotification({
         type: "success",
-        message: `Successfully enrolled ${targetStudentId} in "${catalogCourse.title}"!`,
+        message: `You are now enrolled in "${catalogCourse.title}".`,
       });
 
       // Switch to enrolled tab to display the new course
       setActiveTab("enrolled");
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || "Failed to enroll. Please check your Student Registration ID.";
-      setNotification({ type: "error", message: errMsg });
+    } catch (err) {
+      setNotification({ type: "error", message: parseApiError(err, "Failed to enrol. Please try again.").message });
     } finally {
       setEnrollingId(null);
     }
@@ -161,23 +118,20 @@ export default function MyCoursesPage() {
 
   const confirmUnenrollCourse = async () => {
     if (!courseToRemove) return;
-    const targetStudentId = studentId || inputStudentId.trim();
-    if (!targetStudentId) return;
 
     const courseIdToRemove = courseToRemove.course_id || courseToRemove.title;
     setUnenrollingId(courseIdToRemove);
     setNotification(null);
 
     try {
-      const res = await unenrollFromCourse(targetStudentId, courseIdToRemove);
+      const res = await unenrollFromCourse(courseIdToRemove);
       setCourses(res.courses || []);
       setNotification({
         type: "success",
         message: `Successfully removed "${courseToRemove.title}" from your enrolled courses.`,
       });
-    } catch (err: any) {
-      const errMsg = err?.response?.data?.message || "Failed to remove course.";
-      setNotification({ type: "error", message: errMsg });
+    } catch (err) {
+      setNotification({ type: "error", message: parseApiError(err, "Failed to remove course.").message });
     } finally {
       setUnenrollingId(null);
       setCourseToRemove(null);
@@ -203,43 +157,25 @@ export default function MyCoursesPage() {
               My Enrolled Courses & Learning Hub
             </h1>
             <p className="text-brand-100 text-sm sm:text-base max-w-xl">
-              Access your enrolled AI certifications, track your progress, and enroll in new modules using your Student Registration ID.
+              Access your enrolled AI certifications, track your progress, and enroll in new modules.
             </p>
           </div>
 
-          {/* Student ID Card / Search box */}
+          {/* Signed-in learner */}
           <div className="w-full md:w-auto bg-white/10 backdrop-blur-xl border border-white/20 rounded-2xl p-5 shadow-2xl text-white min-w-[300px]">
-            <div className="flex items-center gap-3 mb-3">
+            <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center font-bold text-lg">
                 <FaUser className="w-5 h-5" />
               </div>
               <div>
                 <p className="text-xs text-brand-100 uppercase font-semibold">Student Account</p>
-                <p className="font-bold text-base">{candidateName || "Candidate Portal"}</p>
+                <p className="font-bold text-base">{learner?.full_name}</p>
               </div>
             </div>
 
-            <form onSubmit={handleLookupStudentId} className="flex gap-2">
-              <div className="relative flex-1">
-                <input
-                  type="text"
-                  value={inputStudentId}
-                  onChange={(e) => setInputStudentId(e.target.value)}
-                  placeholder="Enter Student ID (e.g. AIXX-REG-1)"
-                  className="w-full bg-white/20 placeholder-white/70 text-white text-xs rounded-xl px-3 py-2 border border-white/30 focus:outline-none focus:ring-2 focus:ring-white"
-                />
-              </div>
-              <button
-                type="submit"
-                className="bg-white text-brand-700 hover:bg-brand-50 text-xs font-bold px-3 py-2 rounded-xl transition-all shadow flex items-center gap-1"
-              >
-                <FaSearch className="w-3 h-3" />
-                Load
-              </button>
-            </form>
-            {studentId && (
-              <p className="mt-2 text-[11px] text-green-200 font-mono flex items-center gap-1">
-                <FaShieldAlt className="w-3 h-3" /> Active Reg ID: <span className="font-bold">{studentId}</span>
+            {learner?.registration_id && (
+              <p className="mt-3 text-[11px] text-green-200 font-mono flex items-center gap-1">
+                <FaShieldAlt className="w-3 h-3" /> Reg ID: <span className="font-bold">{learner.registration_id}</span>
               </p>
             )}
           </div>
@@ -313,7 +249,7 @@ export default function MyCoursesPage() {
                 </div>
                 <h3 className="text-xl font-bold text-gray-800 dark:text-gray-200 mb-2">No Enrolled Courses Found</h3>
                 <p className="text-sm text-gray-500 max-w-md mx-auto mb-6">
-                  You haven't enrolled in any custom courses yet. Browse our catalog to enroll using your Student Registration ID.
+                  You haven't enrolled in any custom courses yet. Browse our catalog to enroll.
                 </p>
                 <button
                   onClick={() => setActiveTab("catalog")}
@@ -387,15 +323,6 @@ export default function MyCoursesPage() {
         {/* ── TAB 2: Available Courses Catalog & Enrollment ── */}
         {activeTab === "catalog" && (
           <div>
-            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-brand-50 to-green-50 dark:from-brand-900/20 dark:to-green-900/20 p-5 rounded-2xl border border-brand-100 dark:border-brand-800/30">
-              <div>
-                <h3 className="text-base font-bold text-gray-800 dark:text-white">Enroll in Any Course with Student ID</h3>
-                <p className="text-xs text-gray-600 dark:text-gray-400">
-                  Target Student ID: <span className="font-mono font-bold text-brand-600 dark:text-brand-400">{studentId || inputStudentId || "Not set (enter above)"}</span>
-                </p>
-              </div>
-            </div>
-
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {availableCourses.map((c) => {
                 const enrolled = isEnrolledIn(c.id);
@@ -452,7 +379,7 @@ export default function MyCoursesPage() {
                           ) : (
                             <>
                               <FaPlusCircle className="w-3.5 h-3.5" />
-                              Enroll using Student ID
+                              Enroll
                             </>
                           )}
                         </button>
@@ -483,7 +410,7 @@ export default function MyCoursesPage() {
                 Are you sure you want to remove/un-enroll from &quot;<span className="font-bold text-gray-900 dark:text-white">{courseToRemove.title}</span>&quot;?
               </p>
               <p className="text-xs text-gray-500 dark:text-gray-400 pt-1">
-                This will remove the course module from your Student Registration ID (<span className="font-mono font-bold text-brand-600 dark:text-brand-400">{studentId || inputStudentId}</span>) learning dashboard.
+                This will remove the course from your learning dashboard.
               </p>
             </div>
 

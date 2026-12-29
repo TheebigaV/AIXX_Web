@@ -71,7 +71,7 @@ class StudentController extends Controller
             'email' => $student->email,
             'registration_id' => $student->registration_id,
             'last_login_at' => $student->last_login_at?->toIso8601String(),
-            'access_token' => $verified ? $student->createToken('web')->plainTextToken : null,
+            'access_token' => $verified ? \App\Support\WebToken::forLearner($student) : null,
             'token_type' => $verified ? 'Bearer' : null,
             'requires_verification' => !$verified,
         ], 200);

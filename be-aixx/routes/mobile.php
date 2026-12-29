@@ -34,11 +34,11 @@ use Illuminate\Support\Facades\Route;
 
 // 1. Authentication & Profile
 Route::post('auth/register', [AuthController::class, 'register']);
-Route::post('auth/verify-otp', [AuthController::class, 'verifyOtp']);
-Route::post('auth/resend-otp', [AuthController::class, 'resendOtp']);
-Route::post('auth/login', [AuthController::class, 'login']);
-Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword']);
-Route::post('auth/reset-password', [AuthController::class, 'resetPassword']);
+Route::post('auth/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('auth.limit:otp');
+Route::post('auth/resend-otp', [AuthController::class, 'resendOtp'])->middleware('auth.limit:send');
+Route::post('auth/login', [AuthController::class, 'login'])->middleware('auth.limit:login');
+Route::post('auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('auth.limit:send');
+Route::post('auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('auth.limit:otp');
 
 // 5. Certificates — public verification (no auth required)
 Route::get('certificate/verify/{token}', [CertificateController::class, 'verify']);

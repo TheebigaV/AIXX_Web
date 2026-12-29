@@ -32,8 +32,8 @@ class AuthController extends Controller
             ]);
         }
 
-        // Create Sanctum token
-        $token = $user->createToken('api-token')->plainTextToken;
+        // Create Sanctum token (expires, see config/auth.php web_token_minutes)
+        $token = \App\Support\WebToken::forAdmin($user);
 
         return response()->json([
             'message' => 'Login successful',
@@ -84,7 +84,7 @@ class AuthController extends Controller
             }
         );
 
-        return $status === PASSWORD_RESET
+        return $status === Password::PASSWORD_RESET
             ? response()->json(['message' => 'Password reset successful'])
             : response()->json(['message' => __($status)], 400);
     }

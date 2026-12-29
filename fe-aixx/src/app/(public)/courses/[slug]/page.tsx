@@ -7,8 +7,7 @@ import { useEffect, useState } from 'react';
 import { fetchPublicTrainings } from '@/lib/training';
 import { storeInquiry } from '@/lib/public/inquiries';
 import { courses as fallbackCourses } from '@/components/public/courseCatalogData';
-import { CertificatePortalForm } from '@/components/public/CertificatePortalForm';
-import { enrollInCourse } from '@/services/studentService';
+import EnrollPanel from '@/components/learner/EnrollPanel';
 import { FaCheckCircle, FaEnvelope, FaPaperPlane, FaBookOpen } from 'react-icons/fa';
 
 interface CourseDetailItem {
@@ -463,7 +462,7 @@ export default function CourseDetailPage() {
 
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 text-left space-y-3 text-xs leading-relaxed text-slate-650">
                   <p className="font-semibold text-slate-800">
-                    Online self-enrollment via Student Registration ID is available exclusively for <strong className="text-brand-600">E-Learning Modules</strong> and <strong className="text-brand-600">Free AI Certificates</strong>.
+                    Online self-enrollment is available exclusively for <strong className="text-brand-600">E-Learning Modules</strong> and <strong className="text-brand-600">Free AI Certificates</strong>.
                   </p>
                   <p>
                     For executive seminars, specialized certifications, and paid enterprise programs, applications are processed directly through our admissions advisory team.
@@ -492,22 +491,14 @@ export default function CourseDetailPage() {
                 </div>
               </div>
             ) : (
-              <CertificatePortalForm
-                onClose={() => setShowApplyModal(false)}
-                title="Free AI Certificate Portal"
-                subtitle="New candidate? Fill in your details to register. Already registered? Just enter your email — we'll recognize you and log you in instantly."
-                onSuccess={async (studentData) => {
-                  try {
-                    await enrollInCourse(studentData.registration_id, {
-                      id: course.id,
-                      title: course.title,
-                      description: course.description,
-                    });
-                  } catch (err) {
-                    console.error('Enrollment error:', err);
-                  }
-                }}
-              />
+              <div className="max-w-md mx-auto space-y-6">
+                <EnrollPanel course={{ id: course.id, title: course.title, description: course.description }} />
+                {course.id === 'free-ai-knowledge-certificate-program' && (
+                  <Link href="/ai-certificate" className="block text-center text-xs font-bold text-brand-600 hover:underline">
+                    Go to the free certificate study guide and test
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         </div>

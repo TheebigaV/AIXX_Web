@@ -15,15 +15,18 @@ return Application::configure(basePath: dirname(__DIR__))
             // Learner/mobile routes authenticate with Sanctum bearer tokens only, so they use the
             // "token-api" group: no cookie session and no CSRF check, even for browser requests from
             // a SANCTUM_STATEFUL_DOMAINS origin (e.g. the web frontend on localhost:3000).
-            Route::middleware('token-api')->prefix('api')->group(base_path('routes/mobile.php'));
-            // Extra learner endpoints for the web (same bearer-token rules as mobile; routes/mobile.php is unchanged).
+            // learner-web.php (extra endpoints for the web) comes first: mobile.php has GET certificate/{id},
+            // which would otherwise catch GET certificate/my-courses.
             Route::middleware('token-api')->prefix('api')->group(base_path('routes/learner-web.php'));
+            Route::middleware('token-api')->prefix('api')->group(base_path('routes/mobile.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware) {
         // admin.can:<permission> — admin areas that need a specific permission (see App\Support\AdminPermissions).
         $middleware->alias([
             'admin.can' => \App\Http\Middleware\EnsureAdminPermission::class,
+            // auth.limit:<login|otp|send>,<student|user> — blocks repeated wrong sign-in / code attempts.
+            'auth.limit' => \App\Http\Middleware\LimitAuthAttempts::class,
         ]);
 
         // Same as the "api" group minus Sanctum's EnsureFrontendRequestsAreStateful (session + CSRF).

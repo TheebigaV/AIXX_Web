@@ -4,8 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { FaPlay, FaCheckCircle, FaLock, FaBookOpen, FaLaptopCode, FaArrowRight, FaArrowLeft, FaClock, FaLayerGroup, FaChartLine, FaBrain, FaNetworkWired, FaFileAlt, FaTimesCircle, FaTrophy, FaApple, FaFacebook, FaGoogle, FaLinkedin, FaCheck, FaIdCard, FaSpinner, FaTimes } from 'react-icons/fa';
 import { api } from '@/lib/public/api';
 import { courseQuestions } from './courseQuestions';
-import { CertificatePortalForm } from '@/components/public/CertificatePortalForm';
-import { enrollInCourse } from '@/services/studentService';
+import EnrollPanel from '@/components/learner/EnrollPanel';
 // --- MOCK DATA ---
 
 interface QuizQuestion {
@@ -1414,58 +1413,25 @@ export default function ELearningModule() {
 
   // Enroll modal states
   const [enrollModalOpen, setEnrollModalOpen] = useState(false);
-  const [enrollModalStep, setEnrollModalStep] = useState<'reg-id-entry' | 'register-form'>('reg-id-entry');
-  const [enrollRegIdInput, setEnrollRegIdInput] = useState('');
-  const [enrollRegIdError, setEnrollRegIdError] = useState('');
-  const [enrollRegIdLoading, setEnrollRegIdLoading] = useState(false);
 
   const openEnrollModal = () => {
     setEnrollModalOpen(true);
-    setEnrollModalStep('reg-id-entry');
-    setEnrollRegIdInput('');
-    setEnrollRegIdError('');
-    setEnrollRegIdLoading(false);
   };
 
   const closeEnrollModal = () => {
     setEnrollModalOpen(false);
-    setEnrollRegIdInput('');
-    setEnrollRegIdError('');
-    setEnrollRegIdLoading(false);
   };
 
-  const handleRegIdEnrollElearning = async () => {
-    const regId = enrollRegIdInput.trim();
-    if (!regId) {
-      setEnrollRegIdError('Please enter your Student Registration ID.');
-      return;
-    }
-    setEnrollRegIdLoading(true);
-    setEnrollRegIdError('');
-    try {
-      const course = coursesList.find(c => c.id === selectedCourseId) || coursesList[0];
-      await enrollInCourse(regId, {
-        id: course.id,
-        title: course.title,
-        description: course.description,
-      });
-      closeEnrollModal();
-      // Start course
-      const firstLessonId = (courseCurriculums[course.id] || courseCurriculums['ai-productivity'])[0]?.lessons[0]?.id || 101;
-      setActiveLessonId(firstLessonId);
-      const firstTopicId = (courseCurriculums[course.id] || courseCurriculums['ai-productivity'])[0]?.id || 'intro';
-      setExpandedTopics([firstTopicId]);
-      setCompletedLessonIds([]);
-      setCertName('');
-      setEnrollmentStatus('enrolled');
-    } catch (err: any) {
-      setEnrollRegIdError(
-        err?.response?.data?.message ||
-        'Enrollment failed. Please check your Registration ID and try again.'
-      );
-    } finally {
-      setEnrollRegIdLoading(false);
-    }
+  /** Opens the first lesson once the signed-in learner is enrolled. */
+  const startSelectedCourse = (learnerName: string) => {
+    closeEnrollModal();
+    const course = coursesList.find(c => c.id === selectedCourseId) || coursesList[0];
+    const curriculum = courseCurriculums[course.id] || courseCurriculums['ai-productivity'];
+    setActiveLessonId(curriculum[0]?.lessons[0]?.id || 101);
+    setExpandedTopics([curriculum[0]?.id || 'intro']);
+    setCompletedLessonIds([]);
+    setCertName(learnerName);
+    setEnrollmentStatus('enrolled');
   };
   
   const [activeLessonId, setActiveLessonId] = useState(101);
@@ -1831,127 +1797,10 @@ export default function ELearningModule() {
               <FaTimes size={18} />
             </button>
 
-            {enrollModalStep === 'reg-id-entry' && (
-              <div className="space-y-6 animate-fadeIn">
-                {/* Header */}
-                <div className="text-center space-y-3">
-                  <div className="w-14 h-14 bg-brand-50 text-brand-600 rounded-2xl flex items-center justify-center mx-auto border border-brand-100">
-                    <FaIdCard size={26} />
-                  </div>
-                  <div>
-                    <span className="text-[10px] font-extrabold uppercase tracking-widest text-brand-600 bg-brand-50 px-3 py-1 rounded-full border border-brand-100">
-                      Course Enrollment
-                    </span>
-                    <h3 className="text-xl font-black text-slate-900 tracking-tight mt-2">Enroll in this Course</h3>
-                    <p className="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-                      Program: <strong className="text-slate-800">{selectedCourse.title}</strong>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="border-t border-slate-100" />
-
-                {/* Path 1 — existing reg ID */}
-                <div className="space-y-3">
-                  <p className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-brand-500 text-white text-[10px] font-black">1</span>
-                    Already registered? Enter your Student Registration ID
-                  </p>
-                  <div className="relative">
-                    <FaIdCard className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
-                    <input
-                      id="elearning-enroll-reg-id-input"
-                      type="text"
-                      value={enrollRegIdInput}
-                      onChange={(e) => { setEnrollRegIdInput(e.target.value); if (enrollRegIdError) setEnrollRegIdError(''); }}
-                      onKeyDown={(e) => { if (e.key === 'Enter') handleRegIdEnrollElearning(); }}
-                      placeholder="e.g. AIXX-REG-4"
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3.5 pl-10 pr-4 text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none transition-colors text-xs font-mono tracking-wider"
-                    />
-                  </div>
-                  {enrollRegIdError && (
-                    <div className="bg-red-50 border border-red-200 text-red-600 rounded-xl px-4 py-2.5 text-xs font-medium flex items-start gap-2">
-                      <span className="mt-0.5">⚠️</span>
-                      <span>{enrollRegIdError}</span>
-                    </div>
-                  )}
-                  <button
-                    id="elearning-enroll-reg-id-submit"
-                    onClick={handleRegIdEnrollElearning}
-                    disabled={enrollRegIdLoading}
-                    className="w-full bg-brand-500 hover:bg-brand-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold py-3.5 rounded-xl shadow-md transition-all text-xs flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    {enrollRegIdLoading ? (
-                      <><FaSpinner className="animate-spin" size={14} /><span>Enrolling…</span></>
-                    ) : (
-                      <><span>Enroll with my Registration ID</span><FaArrowRight size={12} /></>
-                    )}
-                  </button>
-                </div>
-
-                {/* OR divider */}
-                <div className="relative flex items-center gap-3">
-                  <div className="flex-1 border-t border-slate-200" />
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">OR</span>
-                  <div className="flex-1 border-t border-slate-200" />
-                </div>
-
-                {/* Path 2 — new student */}
-                <div className="space-y-3">
-                  <p className="text-xs font-bold text-slate-700 flex items-center gap-2">
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-600 text-[10px] font-black">2</span>
-                    New student? Register first to get your ID
-                  </p>
-                  <button
-                    id="elearning-register-first-btn"
-                    onClick={() => setEnrollModalStep('register-form')}
-                    className="w-full bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-3.5 rounded-xl border border-slate-200 transition-all text-xs flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <FaCheckCircle size={14} className="text-brand-600" />
-                    <span>Register Now — It's Free</span>
-                  </button>
-                  <p className="text-[10px] text-slate-400 text-center leading-relaxed">
-                    Registration is free and takes under 1 minute. You'll receive a unique Student Registration ID you can use to enroll in any course.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {enrollModalStep === 'register-form' && (
-              <div className="animate-fadeIn">
-                <button
-                  onClick={() => { setEnrollModalStep('reg-id-entry'); setEnrollRegIdError(''); }}
-                  className="mb-4 inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 font-semibold transition-colors cursor-pointer"
-                >
-                  ← Back
-                </button>
-                <CertificatePortalForm
-                  onClose={closeEnrollModal}
-                  title="Create Your Student Account"
-                  subtitle="Register in seconds to get your Student Registration ID, then enroll instantly."
-                  onSuccess={async (studentData) => {
-                    try {
-                      await enrollInCourse(studentData.registration_id, {
-                        id: selectedCourse.id,
-                        title: selectedCourse.title,
-                        description: selectedCourse.description,
-                      });
-                    } catch (err) {
-                      console.error('Enrollment after registration error:', err);
-                    }
-                    closeEnrollModal();
-                    const curriculum = courseCurriculums[selectedCourse.id] || courseCurriculums['ai-productivity'];
-                    const firstLessonId = curriculum[0]?.lessons[0]?.id || 101;
-                    setActiveLessonId(firstLessonId);
-                    const firstTopicId = curriculum[0]?.id || 'intro';
-                    setExpandedTopics([firstTopicId]);
-                    setCompletedLessonIds([]);
-                    setCertName(studentData.full_name || '');
-                    setEnrollmentStatus('enrolled');
-                  }}
-                />
-              </div>
-            )}
+            <EnrollPanel
+              course={{ id: selectedCourse.id, title: selectedCourse.title, description: selectedCourse.description }}
+              onEnrolled={startSelectedCourse}
+            />
           </div>
         </div>
       )}
@@ -2030,19 +1879,9 @@ export default function ELearningModule() {
 
           {/* Right: Detailed Registration Form */}
           <div className="flex-1 max-w-md w-full mx-auto bg-white p-6 rounded-3xl shadow-xl border border-slate-100">
-            <CertificatePortalForm
-              title="Enroll in Course"
-              subtitle="Enter your details to register or enter your email to log in and start learning instantly."
-              onSuccess={(studentData) => {
-                if (selectedCourse) {
-                  enrollInCourse(studentData.registration_id, {
-                    id: selectedCourse.id,
-                    title: selectedCourse.title,
-                    description: selectedCourse.description,
-                  }).catch(console.error);
-                }
-                setEnrollmentStatus('enrolled');
-              }}
+            <EnrollPanel
+              course={{ id: selectedCourse.id, title: selectedCourse.title, description: selectedCourse.description }}
+              onEnrolled={startSelectedCourse}
             />
           </div>
         </div>

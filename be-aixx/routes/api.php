@@ -47,10 +47,10 @@ Route::get('/setup-permissions-now', [SetupPermissionsController::class, 'setupN
 Route::get('/banners/latest', [BannerController::class, 'latestPublic']);
 
 Route::middleware('guest')->group(function () {
-    Route::post('/forgot-password', [AuthController::class, 'forgot']);
-    Route::post('/reset-password', [AuthController::class, 'reset']);
+    Route::post('/forgot-password', [AuthController::class, 'forgot'])->middleware('auth.limit:send,user');
+    Route::post('/reset-password', [AuthController::class, 'reset'])->middleware('auth.limit:otp,user');
 });
-Route::post('/login', [AuthController::class, 'login']);
+Route::post('/login', [AuthController::class, 'login'])->middleware('auth.limit:login,user');
 
 Route::middleware('auth:sanctum')->group(function () {
 
@@ -244,9 +244,7 @@ Route::get('courses/hub', [CourseController::class, 'hub']);
 Route::get('courses/{slug}', [CourseController::class, 'show']);
 Route::get('courses/{slug}/contents', [CourseController::class, 'contents']);
 Route::get('courses/{slug}/modules/{moduleIndex}', [CourseController::class, 'getModule']);
-Route::post('courses/{slug}/modules/{moduleIndex}/submit-quiz', [CourseController::class, 'submitModuleQuiz']);
-Route::post('courses/{slug}/start', [CourseController::class, 'startCourse']);
-Route::get('courses/{slug}/progress', [CourseController::class, 'getProgress']);
+// courses/{slug}/start, /progress and /modules/{moduleIndex}/submit-quiz need a signed-in learner: see routes/learner-web.php.
 Route::get('trainings', [\App\Http\Controllers\Guest\TrainingController::class, 'index']);
 Route::get('trainings/{slug}/modules', [\App\Http\Controllers\Guest\TrainingController::class, 'getModules']);
 Route::post('inquiries', [\App\Http\Controllers\Guest\InquiryController::class, 'store']);
@@ -259,22 +257,20 @@ Route::get('settings', [\App\Http\Controllers\SettingController::class, 'index']
 
 // Student auth (public sign-up / sign-in)
 Route::post('student/register', [\App\Http\Controllers\Api\StudentController::class, 'register']);
-Route::post('student/login', [\App\Http\Controllers\Api\StudentController::class, 'login']);
+Route::post('student/login', [\App\Http\Controllers\Api\StudentController::class, 'login'])->middleware('auth.limit:login');
 Route::get('student/verify-token', [\App\Http\Controllers\Api\StudentController::class, 'verifyToken']);
 
 // Free AI Knowledge Certificate Routes
-Route::post('certificate/register', [\App\Http\Controllers\Api\CertificateController::class, 'register']);
-Route::post('certificate/login', [\App\Http\Controllers\Api\CertificateController::class, 'login']);
-Route::post('certificate/register-or-login', [\App\Http\Controllers\Api\CertificateController::class, 'registerOrLogin']);
+Route::post('certificate/register', [\App\Http\Controllers\Api\CertificateController::class, 'register'])->middleware('auth.limit:send');
+Route::post('certificate/login', [\App\Http\Controllers\Api\CertificateController::class, 'login'])->middleware('auth.limit:send');
+Route::post('certificate/register-or-login', [\App\Http\Controllers\Api\CertificateController::class, 'registerOrLogin'])->middleware('auth.limit:send');
+Route::post('certificate/verify-code', [\App\Http\Controllers\Api\CertificateController::class, 'verifyCode'])->middleware('auth.limit:otp');
 Route::get('certificate/verify-token', [\App\Http\Controllers\Api\CertificateController::class, 'verifyToken']);
 Route::get('certificate/questions', [\App\Http\Controllers\Api\CertificateController::class, 'getQuestions']);
 Route::post('certificate/submit-test', [\App\Http\Controllers\Api\CertificateController::class, 'submitTest']);
 Route::get('certificate/profile', [\App\Http\Controllers\Api\CertificateController::class, 'getCandidateProfile']);
 Route::put('certificate/profile', [\App\Http\Controllers\Api\CertificateController::class, 'updateCandidateProfile']);
-Route::get('certificate/my-courses', [\App\Http\Controllers\Api\CertificateController::class, 'getMyCourses']);
-Route::get('certificate/course-details', [\App\Http\Controllers\Api\CertificateController::class, 'courseDetails']);
-Route::post('certificate/enroll-course', [\App\Http\Controllers\Api\CertificateController::class, 'enrollCourse']);
-Route::post('certificate/unenroll-course', [\App\Http\Controllers\Api\CertificateController::class, 'unenrollCourse']);
+// certificate/my-courses, course-details, enroll-course and unenroll-course need a signed-in learner: see routes/learner-web.php.
 
 
 

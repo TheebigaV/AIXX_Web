@@ -7,6 +7,7 @@ use App\Models\Ambassador;
 use App\Models\AmbassadorReferral;
 use App\Models\Student;
 use App\Notifications\MobileOtpNotification;
+use App\Support\WebToken;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -68,12 +69,12 @@ class AuthController extends Controller
                 'email' => $student->email,
                 'registration_id' => $student->registration_id,
                 'requires_verification' => false,
-                'token' => $student->createToken('mobile')->plainTextToken,
+                'token' => $this->issueToken($request, $student),
                 'student' => $this->profile($student->fresh()),
             ], 201);
         }
 
-        $student->notify(new MobileOtpNotification($student->otp_code, 'verification'));
+        $student->notify(new MobileOtpNotification($student->otp_code, 'verification', WebToken::requestedBy($request)));
 
         return response()->json([
             'message' => 'Registration successful! Please verify your email with the OTP we sent you.',
@@ -104,7 +105,7 @@ class AuthController extends Controller
             'last_login_at' => Carbon::now(),
         ]);
 
-        $token = $student->createToken('mobile')->plainTextToken;
+        $token = $this->issueToken($request, $student);
 
         return response()->json([
             'message' => 'Email verified successfully.',
@@ -141,7 +142,7 @@ class AuthController extends Controller
             'otp_expires_at' => Carbon::now()->addMinutes(10),
         ]);
 
-        $student->notify(new MobileOtpNotification($student->otp_code, 'verification'));
+        $student->notify(new MobileOtpNotification($student->otp_code, 'verification', WebToken::requestedBy($request)));
 
         return response()->json(['message' => 'A new OTP has been sent to your email.'], 200);
     }
@@ -174,7 +175,7 @@ class AuthController extends Controller
 
         $student->update(['last_login_at' => Carbon::now()]);
 
-        $token = $student->createToken('mobile')->plainTextToken;
+        $token = $this->issueToken($request, $student);
 
         return response()->json([
             'message' => 'Login successful!',
@@ -201,7 +202,7 @@ class AuthController extends Controller
                 'otp_expires_at' => Carbon::now()->addMinutes(10),
             ]);
 
-            $student->notify(new MobileOtpNotification($student->otp_code, 'password_reset'));
+            $student->notify(new MobileOtpNotification($student->otp_code, 'password_reset', WebToken::requestedBy($request)));
         }
 
         return response()->json([
@@ -226,6 +227,8 @@ class AuthController extends Controller
 
         $student->update([
             'password' => Hash::make($validated['password']),
+            // The code was sent to this address, so entering it also verifies the email.
+            'email_verified_at' => $student->email_verified_at ?? Carbon::now(),
             'otp_code' => null,
             'otp_expires_at' => null,
         ]);
@@ -304,6 +307,14 @@ class AuthController extends Controller
     protected function emailVerificationEnabled(): bool
     {
         return (bool) config('auth.learner_email_verification', false);
+    }
+
+    /** The website gets a token that expires; the mobile app's token is unchanged. */
+    protected function issueToken(Request $request, Student $student): string
+    {
+        return WebToken::requestedBy($request)
+            ? WebToken::forLearner($student)
+            : $student->createToken('mobile')->plainTextToken;
     }
 
     protected function generateOtp(): string

@@ -3,7 +3,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/public/api';
-import { persistStudentSession } from '@/services/studentService';
+import CertificateCodeForm from '@/components/public/CertificateCodeForm';
 import {
   FaUser,
   FaEnvelope,
@@ -300,7 +300,7 @@ export const CertificatePortalForm: React.FC<CertificatePortalFormProps> = ({
   onClose,
   onSuccess,
   title = "AIXX Free AI Certificate Portal",
-  subtitle = "New candidate? Fill in your details to register. Already registered? Just enter your email — we'll recognize you and log you in instantly."
+  subtitle = "New candidate? Fill in your details to register. Already registered? Use the same email. We'll send you a 6-digit code to continue."
 }) => {
   const router = useRouter();
   const [formData, setFormData] = useState({
@@ -316,6 +316,9 @@ export const CertificatePortalForm: React.FC<CertificatePortalFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [copied, setCopied] = useState(false);
+
+  // Set once a code was emailed; the portal opens only after the code is entered.
+  const [pendingCode, setPendingCode] = useState<{ email: string; is_new: boolean } | null>(null);
 
   const [registrationResult, setRegistrationResult] = useState<{
     token: string;
@@ -365,28 +368,7 @@ export const CertificatePortalForm: React.FC<CertificatePortalFormProps> = ({
 
     try {
       const response = await api.post('api/certificate/register-or-login', formData);
-        const token = response.data?.token || '';
-        const registration_id = response.data?.registration_id || '';
-        const full_name = response.data?.full_name || formData.full_name;
-        const is_new = response.data?.is_new ?? true;
-        const message = response.data?.message || '';
-
-        if (typeof window !== 'undefined' && token) {
-          localStorage.setItem('aixx_certificate_token', token);
-          // Persist candidate session using shared helper
-          persistStudentSession({
-            message,
-            token,
-            registration_id: registration_id,
-            full_name: full_name,
-            email: formData.email,
-          });
-        }
-
-      setRegistrationResult({ token, registration_id, full_name, is_new });
-      if (onSuccess) {
-        onSuccess({ registration_id, full_name, token });
-      }
+      setPendingCode({ email: formData.email.trim(), is_new: response.data?.is_new ?? false });
     } catch (err: any) {
       console.error('Certificate portal error:', err);
       const apiMessage = err.response?.data?.message || err.response?.data?.errors;
@@ -403,7 +385,19 @@ export const CertificatePortalForm: React.FC<CertificatePortalFormProps> = ({
 
   return (
     <div className="w-full text-left space-y-6">
-      {!registrationResult ? (
+      {pendingCode ? (
+        <CertificateCodeForm
+          email={pendingCode.email}
+          onBack={() => setPendingCode(null)}
+          onVerified={(session) => {
+            const registration_id = session.registration_id || '';
+            const full_name = session.full_name || '';
+            setRegistrationResult({ token: session.token, registration_id, full_name, is_new: pendingCode.is_new });
+            setPendingCode(null);
+            onSuccess?.({ registration_id, full_name, token: session.token });
+          }}
+        />
+      ) : !registrationResult ? (
         <>
           {/* Header */}
           <div className="text-center space-y-2">
@@ -446,7 +440,7 @@ export const CertificatePortalForm: React.FC<CertificatePortalFormProps> = ({
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3.5 pl-10 pr-4 text-slate-900 placeholder-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none transition-colors text-xs"
                   />
                 </div>
-                <p className="text-[10px] text-slate-400 mt-1">Already registered? Your email will log you in automatically.</p>
+                <p className="text-[10px] text-slate-400 mt-1">We will send a 6-digit code to this address.</p>
               </div>
 
               {/* Full Name */}
@@ -595,7 +589,7 @@ export const CertificatePortalForm: React.FC<CertificatePortalFormProps> = ({
               </button>
             </div>
             {copied && <span className="text-[10px] text-emerald-600 font-semibold block">Copied to clipboard!</span>}
-            <p className="text-[10px] text-slate-400 mt-1">Save this ID — you can use it to access your portal anytime.</p>
+            <p className="text-[10px] text-slate-400 mt-1">Save this ID. You need it with your email to log in to the portal.</p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <button

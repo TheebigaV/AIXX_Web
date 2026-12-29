@@ -17,6 +17,7 @@ import {
 } from 'react-icons/fa';
 import StudyGuide from '@/components/public/StudyGuide';
 import { CertificatePortalForm } from '@/components/public/CertificatePortalForm';
+import CertificateCodeForm from '@/components/public/CertificateCodeForm';
 
 function StudyPageContent() {
     const searchParams = useSearchParams();
@@ -32,6 +33,7 @@ function StudyPageContent() {
     // Login Form State
     const [loginEmail, setLoginEmail] = useState('');
     const [loginId, setLoginId] = useState('');
+    const [codeSent, setCodeSent] = useState(false);
     const [loginLoading, setLoginLoading] = useState(false);
     const [loginError, setLoginError] = useState('');
 
@@ -97,21 +99,11 @@ function StudyPageContent() {
         setLoginLoading(true);
         setLoginError('');
         try {
-            const response = await api.post('api/certificate/login', {
-                email: loginEmail,
-                registration_id: loginId
+            await api.post('api/certificate/login', {
+                email: loginEmail.trim(),
+                registration_id: loginId.trim()
             });
-            const newToken = response.data.token;
-            if (newToken) {
-                if (typeof window !== 'undefined') {
-                    localStorage.setItem('aixx_certificate_token', newToken);
-                    localStorage.setItem('aixx_candidate_name', response.data.full_name || '');
-                    localStorage.setItem('aixx_candidate_email', response.data.email || loginEmail);
-                    localStorage.setItem('aixx_candidate_reg_id', response.data.registration_id || loginId);
-                    window.dispatchEvent(new Event('aixx-auth-change'));
-                }
-                setToken(newToken);
-            }
+            setCodeSent(true);
         } catch (err: any) {
             setLoginError(err.response?.data?.message || 'Invalid Registered Email or Registration ID.');
         } finally {
@@ -134,13 +126,23 @@ function StudyPageContent() {
             <>
             <div className="min-h-screen bg-slate-50 flex items-center justify-center px-4 py-20">
                 <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200/80 shadow-2xl space-y-6">
+                    {codeSent ? (
+                        <CertificateCodeForm
+                            email={loginEmail.trim()}
+                            onBack={() => setCodeSent(false)}
+                            onVerified={(session) => {
+                                setCodeSent(false);
+                                setToken(session.token);
+                            }}
+                        />
+                    ) : (<>
                     <div className="text-center space-y-2">
                         <div className="w-14 h-14 bg-brand-500/10 text-brand-600 rounded-full flex items-center justify-center mx-auto border border-brand-500/20">
                             <FaLock size={20} />
                         </div>
                         <h2 className="text-2xl font-black text-slate-900 tracking-tight">Student Portal Login</h2>
                         <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                            Please log in with your registered email and Registration ID to unlock the study lessons.
+                            Enter your registered email and Registration ID. We will email you a 6-digit code to unlock the study lessons.
                         </p>
                     </div>
 
@@ -203,11 +205,11 @@ function StudyPageContent() {
                             {loginLoading ? (
                                 <>
                                     <FaSpinner className="animate-spin" size={14} />
-                                    <span>Authenticating &amp; Unlocking...</span>
+                                    <span>Sending code...</span>
                                 </>
                             ) : (
                                 <>
-                                    <span>Log In &amp; Unlock Portal</span>
+                                    <span>Email me a code</span>
                                     <FaChevronRight size={10} />
                                 </>
                             )}
@@ -223,6 +225,7 @@ function StudyPageContent() {
                             Don&apos;t have an account? Register Here
                         </button>
                     </div>
+                    </>)}
                 </div>
             </div>
 

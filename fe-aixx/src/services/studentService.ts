@@ -1,4 +1,5 @@
 import api from "@/lib/public/api";
+import { learnerApi } from "@/lib/learner/api";
 
 export interface StudentRegisterPayload {
   name: string;
@@ -71,36 +72,25 @@ export interface Course {
   enrolled_at?: string | null;
 }
 
-/** Fetch a single course by its registration ID */
-export async function fetchCourseById(registrationId: string): Promise<Course> {
-  const { data } = await api.get<Course>("api/certificate/course-details", {
-    params: { registration_id: registrationId },
-  });
+export interface EnrollmentResponse {
+  message: string;
+  candidate_name?: string;
+  registration_id?: string;
+  courses: Course[];
+}
+
+// These calls act on the signed-in learner (bearer token). Without a valid session
+// learnerApi sends the visitor to /signin and back.
+
+/** All courses of the signed-in learner. */
+export async function fetchMyCourses(): Promise<Course[]> {
+  const { data } = await learnerApi.get<Course[]>("/certificate/my-courses");
   return data;
 }
 
-/** Fetch all courses for a candidate by Student Registration ID or token */
-export async function fetchMyCourses(registrationIdOrToken?: string): Promise<Course[]> {
-  const token = registrationIdOrToken || (typeof window !== "undefined"
-    ? (localStorage.getItem("aixx_candidate_reg_id") || localStorage.getItem("aixx_student_token") || localStorage.getItem("aixx_certificate_token"))
-    : null);
-
-  if (!token) return [];
-
-  const { data } = await api.get<Course[]>("api/certificate/my-courses", {
-    params: { registration_id: token, token },
-  });
-  return data;
-}
-
-/** Enroll candidate into a course using Student Registration ID or token */
-export async function enrollInCourse(
-  registrationIdOrToken: string,
-  course: { id: string; title: string; description?: string }
-): Promise<{ message: string; candidate_name?: string; registration_id?: string; courses: Course[] }> {
-  const { data } = await api.post("api/certificate/enroll-course", {
-    registration_id: registrationIdOrToken,
-    token: registrationIdOrToken,
+/** Enrol the signed-in learner in a course. */
+export async function enrollInCourse(course: { id: string; title: string; description?: string }): Promise<EnrollmentResponse> {
+  const { data } = await learnerApi.post<EnrollmentResponse>("/certificate/enroll-course", {
     course_id: course.id,
     course_title: course.title,
     description: course.description || "",
@@ -108,15 +98,21 @@ export async function enrollInCourse(
   return data;
 }
 
-/** Remove / Un-enroll candidate from a course using Student Registration ID or token */
-export async function unenrollFromCourse(
-  registrationIdOrToken: string,
-  courseId: string
-): Promise<{ message: string; candidate_name?: string; registration_id?: string; courses: Course[] }> {
-  const { data } = await api.post("api/certificate/unenroll-course", {
-    registration_id: registrationIdOrToken,
-    token: registrationIdOrToken,
-    course_id: courseId,
-  });
+/** Remove a course from the signed-in learner. */
+export async function unenrollFromCourse(courseId: string): Promise<EnrollmentResponse> {
+  const { data } = await learnerApi.post<EnrollmentResponse>("/certificate/unenroll-course", { course_id: courseId });
+  return data;
+}
+
+/** Emails a new code to someone who is already registered for the certificate. */
+export async function resendCertificateCode(email: string) {
+  await api.post("api/certificate/register-or-login", { email });
+}
+
+/** Exchanges the emailed code for the certificate portal token and stores the session. */
+export async function verifyCertificateCode(email: string, otp: string): Promise<StudentAuthResponse & { token: string }> {
+  const { data } = await api.post("api/certificate/verify-code", { email, otp });
+  localStorage.setItem("aixx_certificate_token", data.token);
+  persistStudentSession(data);
   return data;
 }

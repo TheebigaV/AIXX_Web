@@ -28,6 +28,8 @@ export const learnerApi = axios.create({
   headers: {
     Accept: "application/json",
     "Content-Type": "application/json",
+    // Tells the API this is the website, so sign-in returns a token that expires.
+    "X-Client": "web",
   },
   timeout: 30000,
 });

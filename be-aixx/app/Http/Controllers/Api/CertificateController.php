@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Student;
-use App\Notifications\CertificateTestLinkNotification;
+use App\Notifications\MobileOtpNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Carbon\Carbon;
 
 use App\Models\CertificateQuestion;
@@ -20,82 +21,78 @@ class CertificateController extends Controller
     // The hardcoded questions array has been removed in favor of the dynamic database-driven system.
 
     /**
-     * Register a candidate for the Free AI Certificate
+     * Register a candidate for the Free AI Certificate and email them a sign-in code.
      */
     public function register(Request $request)
     {
-        $validated = $request->validate([
-            'full_name'            => 'required|string|max:255',
-            'gender'               => 'required|string|in:Male,Female,Other',
-            'company_name'         => 'required|string|max:255',
-            'academic_institution' => 'required|string|max:255',
-            'phone'                => 'required|string|max:50',
-            'email'                => 'required|email|max:255|unique:students,email',
-            'country'              => 'required|string|max:255',
-        ]);
-
-        $uuid = (string) Str::uuid();
-
-        $registration = Student::create([
-            'uuid'                 => $uuid,
-            'full_name'            => $validated['full_name'],
-            'gender'               => $validated['gender'],
-            'company_name'         => $validated['company_name'],
-            'academic_institution' => $validated['academic_institution'],
-            'phone'                => $validated['phone'],
-            'email'                => $validated['email'],
-            'country'              => $validated['country'],
-            'password'             => '', // Password disabled per request
-        ]);
-
-        $registrationId = 'AIXX-REG-' . $registration->id;
-        $registration->update([
-            'registration_id' => $registrationId
-        ]);
-
-        return response()->json([
-            'message'         => 'Registration successful!',
-            'uuid'            => $uuid,
-            'registration_id' => $registrationId,
-        ], 201);
+        return $this->registerCandidate($request);
     }
 
     /**
-     * Login candidate with Registration ID and Email
+     * Sign in with registered email + Registration ID: emails a code, see verifyCode().
      */
     public function login(Request $request)
     {
         $validated = $request->validate([
             'registration_id' => 'required|string',
-            'email'           => 'nullable|email',
+            'email'           => 'required|email',
         ]);
 
-        $regId = trim($validated['registration_id']);
-        $email = !empty($validated['email']) ? trim($validated['email']) : null;
+        $candidate = Student::where('email', trim($validated['email']))->first();
 
-        $query = Student::where('registration_id', $regId);
-
-        if ($email) {
-            $query->where('email', $email);
-        }
-
-        $candidate = $query->first();
-
-        // Fallback: If student searched by email or regId didn't match with email, check email match
-        if (!$candidate && $email) {
-            $candidateByEmail = Student::where('email', $email)->first();
-            if ($candidateByEmail && (empty($regId) || strcasecmp($candidateByEmail->registration_id, $regId) === 0)) {
-                $candidate = $candidateByEmail;
-            }
-        }
-
-        if (!$candidate) {
+        if (!$candidate || strcasecmp((string) $candidate->registration_id, trim($validated['registration_id'])) !== 0) {
             return response()->json([
                 'message' => 'Invalid Login details. Please ensure your Registered Email and Registration ID match.'
             ], 401);
         }
 
-        $candidate->update(['last_login_at' => Carbon::now()]);
+        return $this->sendCode($candidate, false);
+    }
+
+    /**
+     * Unified Register-or-Login endpoint.
+     *
+     * - If the email already exists → email a code.
+     * - If the email is new       → validate all fields, register, then email a code.
+     *
+     * The portal token is only given by verifyCode().
+     */
+    public function registerOrLogin(Request $request)
+    {
+        $request->validate(['email' => 'required|email|max:255']);
+
+        $existing = Student::where('email', trim($request->input('email')))->first();
+
+        return $existing ? $this->sendCode($existing, false) : $this->registerCandidate($request);
+    }
+
+    /**
+     * POST /api/certificate/verify-code — exchange the emailed code for the portal token.
+     */
+    public function verifyCode(Request $request)
+    {
+        $validated = $request->validate([
+            'email' => 'required|email',
+            'otp'   => 'required|digits:6',
+        ]);
+
+        $candidate = Student::where('email', trim($validated['email']))->first();
+
+        if (!$candidate || !$candidate->otp_code || !hash_equals((string) $candidate->otp_code, (string) $validated['otp'])) {
+            throw ValidationException::withMessages(['otp' => ['Invalid or expired code.']]);
+        }
+
+        if (!$candidate->otp_expires_at || Carbon::now()->greaterThan($candidate->otp_expires_at)) {
+            throw ValidationException::withMessages(['otp' => ['This code has expired. Please request a new one.']]);
+        }
+
+        $candidate->update([
+            // A new token each time, so tokens handed out earlier (before codes were required) stop working.
+            'uuid'           => (string) Str::uuid(),
+            'otp_code'       => null,
+            'otp_expires_at' => null,
+            'last_login_at'  => Carbon::now(),
+        ]);
 
         return response()->json([
             'message'         => 'Login successful!',
@@ -107,35 +104,8 @@ class CertificateController extends Controller
         ], 200);
     }
 
-    /**
-     * Unified Register-or-Login endpoint.
-     *
-     * - If the email already exists → log the candidate in (return their token).
-     * - If the email is new       → validate all fields, register, then log in.
-     *
-     * Frontend no longer needs two separate tabs / two separate calls.
-     */
-    public function registerOrLogin(Request $request)
+    private function registerCandidate(Request $request)
     {
-        $email = trim($request->input('email', ''));
-
-        // ── 1. Check if candidate already exists by email ──────────────────
-        $existing = Student::where('email', $email)->first();
-
-        if ($existing) {
-            // Returning candidate – just log them in
-            $existing->update(['last_login_at' => Carbon::now()]);
-
-            return response()->json([
-                'message'         => 'Welcome back! You have been logged in.',
-                'is_new'          => false,
-                'token'           => $existing->uuid,
-                'registration_id' => $existing->registration_id,
-                'full_name'       => $existing->full_name,
-            ], 200);
-        }
-
-        // ── 2. New candidate – validate all required registration fields ────
         $validated = $request->validate([
             'full_name'            => 'required|string|max:255',
             'gender'               => 'required|string|in:Male,Female,Other',
@@ -146,33 +116,30 @@ class CertificateController extends Controller
             'country'              => 'required|string|max:255',
         ]);
 
-        $uuid = (string) Str::uuid();
-
-        $candidate = Student::create([
-            'uuid'                 => $uuid,
-            'full_name'            => $validated['full_name'],
-            'gender'               => $validated['gender'],
-            'company_name'         => $validated['company_name'],
-            'academic_institution' => $validated['academic_institution'],
-            'phone'                => $validated['phone'],
-            'email'                => $validated['email'],
-            'country'              => $validated['country'],
-            'password'             => '',
+        $candidate = Student::create($validated + [
+            'uuid'     => (string) Str::uuid(),
+            'password' => '', // Password disabled per request
         ]);
+        $candidate->update(['registration_id' => 'AIXX-REG-' . $candidate->id]);
 
-        $registrationId = 'AIXX-REG-' . $candidate->id;
+        return $this->sendCode($candidate, true);
+    }
+
+    /** Emails a 6-digit code. The reply never holds the token or the person's details. */
+    private function sendCode(Student $candidate, bool $isNew)
+    {
         $candidate->update([
-            'registration_id' => $registrationId,
-            'last_login_at'   => Carbon::now(),
+            'otp_code'       => (string) random_int(100000, 999999),
+            'otp_expires_at' => Carbon::now()->addMinutes(10),
         ]);
+
+        $candidate->notify(new MobileOtpNotification($candidate->otp_code, 'certificate', true));
 
         return response()->json([
-            'message'         => 'Registration successful! Welcome to the AIXX Certificate Portal.',
-            'is_new'          => true,
-            'token'           => $uuid,
-            'registration_id' => $registrationId,
-            'full_name'       => $validated['full_name'],
-        ], 201);
+            'message'       => 'We sent a 6-digit code to your email. It is valid for 10 minutes.',
+            'requires_code' => true,
+            'is_new'        => $isNew,
+        ], $isNew ? 201 : 200);
     }
 
     /**
@@ -214,46 +181,22 @@ class CertificateController extends Controller
     }
 
     /**
-     * Get the candidate's enrolled "courses" (their AI certificate registration + catalog enrollments).
+     * Get the signed-in learner's enrolled "courses" (their AI certificate registration + catalog enrollments).
      * Returns an array of courses.
      */
     public function getMyCourses(Request $request)
     {
-        $identifier = $request->query('registration_id') ?? $request->query('token');
-
-        if (!$identifier) {
-            return response()->json([], 200);
-        }
-
-        $candidate = Student::where('registration_id', $identifier)
-            ->orWhere('uuid', $identifier)
-            ->first();
-
-        if (!$candidate) {
-            return response()->json([], 200);
-        }
-
-        return response()->json($this->formatStudentCourses($candidate), 200);
+        return response()->json($this->formatStudentCourses($request->user('student')), 200);
     }
 
     /**
-     * GET /api/certificate/course-details?registration_id=...&course_id=...
-     * One course from the candidate's list (same item format as my-courses).
+     * GET /api/certificate/course-details?course_id=...
+     * One course from the signed-in learner's list (same item format as my-courses).
      * Without course_id the first course is returned. 404 when nothing matches.
      */
     public function courseDetails(Request $request)
     {
-        $identifier = $request->query('registration_id') ?? $request->query('token');
-
-        if (!$identifier) {
-            return response()->json(['message' => 'registration_id or token is required.'], 400);
-        }
-
-        $candidate = Student::where('registration_id', $identifier)
-            ->orWhere('uuid', $identifier)
-            ->first();
-
-        $courses = $candidate ? $this->formatStudentCourses($candidate) : [];
+        $courses = $this->formatStudentCourses($request->user('student'));
         $courseId = $request->query('course_id');
 
         $course = collect($courses)->first(fn ($c) => $courseId === null || (string) $c['course_id'] === (string) $courseId);
@@ -313,25 +256,17 @@ class CertificateController extends Controller
     }
 
     /**
-     * Enroll candidate in a course using Registration ID or token
+     * Enroll the signed-in learner in a course
      */
     public function enrollCourse(Request $request)
     {
-        $identifier = trim($request->input('registration_id', '') ?: $request->input('token', ''));
+        $candidate = $request->user('student');
         $courseId = $request->input('course_id');
         $courseTitle = $request->input('title') ?: $request->input('course_title');
         $description = $request->input('description', 'AIXX Academy Professional Course');
 
-        if (!$identifier || !$courseId || !$courseTitle) {
-            return response()->json(['message' => 'Student ID and course details are required.'], 400);
-        }
-
-        $candidate = Student::where('registration_id', $identifier)
-            ->orWhere('uuid', $identifier)
-            ->first();
-
-        if (!$candidate) {
-            return response()->json(['message' => 'Invalid Student Registration ID or token.'], 404);
+        if (!$courseId || !$courseTitle) {
+            return response()->json(['message' => 'Course details are required.'], 400);
         }
 
         $enrolled = $candidate->enrolled_courses ?? [];
@@ -367,23 +302,15 @@ class CertificateController extends Controller
     }
 
     /**
-     * Remove / Un-enroll student from a course
+     * Remove / Un-enroll the signed-in learner from a course
      */
     public function unenrollCourse(Request $request)
     {
-        $identifier = trim($request->input('registration_id', '') ?: $request->input('token', ''));
+        $candidate = $request->user('student');
         $courseId = $request->input('course_id');
 
-        if (!$identifier || !$courseId) {
-            return response()->json(['message' => 'Student ID and course ID are required.'], 400);
-        }
-
-        $candidate = Student::where('registration_id', $identifier)
-            ->orWhere('uuid', $identifier)
-            ->first();
-
-        if (!$candidate) {
-            return response()->json(['message' => 'Invalid Student Registration ID or token.'], 404);
+        if (!$courseId) {
+            return response()->json(['message' => 'Course ID is required.'], 400);
         }
 
         $enrolled = $candidate->enrolled_courses ?? [];
@@ -431,6 +358,15 @@ class CertificateController extends Controller
             'academic_institution' => 'required|string|max:255',
             'gender'               => 'required|string|in:Male,Female,Other',
         ]);
+
+        // Password reset codes go to the account's email and this page's token is also carried in links, so changing it here would let someone take over the learner's sign-in.
+        if (strcasecmp($validated['email'], (string) $candidate->email) !== 0) {
+            return response()->json([
+                'message' => 'The email address cannot be changed here.',
+                'errors' => ['email' => ['The email address cannot be changed here.']],
+            ], 422);
+        }
+        unset($validated['email']);
 
         $candidate->update($validated);
 
