@@ -1,7 +1,6 @@
 "use client";
 import React, { useState, useEffect } from "react";
 import { Dropdown } from "../ui/dropdown/Dropdown";
-import { fetchMyCourses, Course } from "@/services/studentService";
 import Link from "next/link";
 
 interface CandidateDropdownProps {
@@ -18,8 +17,6 @@ export default function CandidateDropdown({
   onLogout,
 }: CandidateDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [loadingCourses, setLoadingCourses] = useState(true);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -32,22 +29,6 @@ export default function CandidateDropdown({
   }
 
   const isLoggedIn = !!candidateName || (mounted && Boolean(typeof window !== "undefined" && localStorage.getItem("aixx_student_token")));
-
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    const loadCourses = async () => {
-      setLoadingCourses(true);
-      try {
-        const data = await fetchMyCourses();
-        setCourses(data);
-      } catch (error) {
-        console.error('Failed to fetch courses:', error);
-      } finally {
-        setLoadingCourses(false);
-      }
-    };
-    loadCourses();
-  }, [isLoggedIn]);
 
   function closeDropdown() {
     setIsOpen(false);

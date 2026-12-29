@@ -37,6 +37,12 @@ api.interceptors.response.use(
   (error) => {
     if (typeof window !== 'undefined' && error.response?.status === 401) {
       window.localStorage.removeItem('auth_token');
+
+      // The token expired or was revoked while working in the admin area: sign in again and come back.
+      const { pathname, search } = window.location;
+      if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+        window.location.assign(`/signin?redirect=${encodeURIComponent(`${pathname}${search}`)}`);
+      }
     }
     return Promise.reject(error);
   }

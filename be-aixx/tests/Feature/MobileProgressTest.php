@@ -131,42 +131,21 @@ class MobileProgressTest extends TestCase
             ->assertJsonPath('data.0.module_title', 'Intro to Real');
     }
 
-    public function test_x_student_token_header_still_works_without_registration_id(): void
-    {
-        $student = $this->makeStudent();
-        $other = $this->makeStudent(['registration_id' => null]);
-
-        $this->postJson('/api/courses/ai-foundation/modules/2/submit-quiz', ['answers' => $this->answers(90, 2)], [
-            'X-Student-Token' => $student->uuid,
-        ])->assertOk()->assertJson(['progress_saved' => true, 'is_completed' => true]);
-
-        $this->getJson('/api/courses/ai-foundation/contents', ['X-Student-Token' => $student->uuid])
-            ->assertJsonPath('course.completed_modules_count', 1);
-
-        $this->assertNull($other->fresh()->enrolled_courses);
-    }
-
-    public function test_anonymous_submit_quiz_grades_without_saving(): void
-    {
-        $this->postJson('/api/courses/ai-foundation/modules/1/submit-quiz', ['answers' => $this->answers(90)])
-            ->assertOk()
-            ->assertJson(['passed' => true, 'progress_saved' => false, 'best_score' => null]);
-    }
-
     public function test_placeholder_module_only_accepts_b_and_scores_over_all_30_questions(): void
     {
         $url = '/api/courses/ai-foundation/modules/2/submit-quiz';
+        $headers = $this->bearer($this->makeStudent());
         $cycling = [];
         foreach (range(1, 30) as $i) {
             $cycling[(string) (200 + $i)] = ['A', 'B', 'C', 'D'][($i - 1) % 4];
         }
 
-        $this->postJson($url, ['answers' => $cycling])
+        $this->postJson($url, ['answers' => $cycling], $headers)
             ->assertOk()
             ->assertJson(['correct_count' => 8, 'total_questions' => 30, 'score' => 27, 'passed' => false]);
 
         // One correct answer is 1/30, not 100%
-        $this->postJson($url, ['answers' => ['201' => 'B']])
+        $this->postJson($url, ['answers' => ['201' => 'B']], $headers)
             ->assertJson(['correct_count' => 1, 'total_questions' => 30, 'score' => 3, 'passed' => false]);
     }
 
@@ -181,14 +160,15 @@ class MobileProgressTest extends TestCase
         $foreign = $other->questions()->create(['question' => 'X', 'options' => ['a', 'b'], 'correct_answer' => 'B']);
 
         $url = '/api/courses/real-course/modules/1/submit-quiz';
+        $headers = $this->bearer($this->makeStudent());
 
-        $this->postJson($url, ['answers' => [$q1->id => 'C', $q2->id => 'B', $foreign->id => 'B']])
+        $this->postJson($url, ['answers' => [$q1->id => 'C', $q2->id => 'B', $foreign->id => 'B']], $headers)
             ->assertOk()
             ->assertJson(['correct_count' => 1, 'total_questions' => 2, 'score' => 50, 'passed' => false])
             ->assertJsonCount(2, 'results');
 
         // A plain list is matched to the module's questions by position
-        $this->postJson($url, ['answers' => ['C', 'A']])
+        $this->postJson($url, ['answers' => ['C', 'A']], $headers)
             ->assertJson(['correct_count' => 2, 'total_questions' => 2, 'score' => 100, 'passed' => true]);
     }
 

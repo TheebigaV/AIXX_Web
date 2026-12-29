@@ -13,7 +13,8 @@ class MobileOtpNotification extends Notification implements ShouldQueue
 
     public function __construct(
         protected string $otpCode,
-        protected string $purpose = 'verification'
+        protected string $purpose = 'verification',
+        protected bool $forWebsite = false
     ) {
     }
 
@@ -24,12 +25,17 @@ class MobileOtpNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $action = $this->purpose === 'password_reset' ? 'reset your password' : 'verify your account';
+        $action = match ($this->purpose) {
+            'password_reset' => 'reset your password',
+            'certificate' => 'open your certificate portal',
+            default => 'verify your account',
+        };
+        $place = $this->forWebsite ? 'on the AIXX website' : 'in the AIXX mobile app';
 
         return (new MailMessage)
             ->subject('Your AIXX Verification Code')
             ->greeting('Hello ' . ($notifiable->full_name ?? 'there') . ',')
-            ->line("Use the code below to {$action} in the AIXX mobile app.")
+            ->line("Use the code below to {$action} {$place}.")
             ->line("**{$this->otpCode}**")
             ->line('This code expires in 10 minutes.')
             ->line('If you did not request this, you can safely ignore this email.')

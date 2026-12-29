@@ -1,13 +1,14 @@
 "use client";
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeftIcon, EyeCloseIcon, EyeIcon } from "@/icons";
 import Checkbox from "@/components/form/input/Checkbox";
 import Input from "@/components/form/input/InputField";
 import Label from "@/components/form/Label";
 import { register, resendOtp, verifyOtp } from "@/lib/learner/auth";
 import { parseApiError } from "@/lib/learner/api";
+import { safeRedirect } from "@/lib/learner/redirect";
 import { useLearnerAuth } from "@/context/LearnerAuthContext";
 
 // password strength validator
@@ -25,6 +26,7 @@ const RESEND_COOLDOWN = 60;
 
 export default function SignUpForm() {
   const router = useRouter();
+  const redirectTo = safeRedirect(useSearchParams().get("redirect"), "/dashboard");
   const { startSession } = useLearnerAuth();
 
   // Step 1: the sign-up form
@@ -102,7 +104,7 @@ export default function SignUpForm() {
       // Email verification turned off on the server: already signed in, no code step.
       if (response.token && response.student) {
         await startSession(response.token, response.student);
-        router.push("/dashboard");
+        router.push(redirectTo);
         return;
       }
       setRegisteredEmail(response.email || email.trim());
@@ -141,7 +143,7 @@ export default function SignUpForm() {
     try {
       const response = await verifyOtp({ email: registeredEmail, otp: code });
       await startSession(response.token, response.student);
-      router.push("/dashboard");
+      router.push(redirectTo);
     } catch (error) {
       const { message, fieldErrors } = parseApiError(error, "Verification failed. Please try again.");
       setCodeError(fieldErrors.otp?.[0] || message);

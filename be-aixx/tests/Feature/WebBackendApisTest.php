@@ -119,13 +119,15 @@ class WebBackendApisTest extends TestCase
     {
         $student = $this->student(['enrolled_courses' => [['course_id' => 'sql-101', 'title' => 'SQL 101', 'status' => 'Enrolled']]]);
 
-        $this->getJson('/api/certificate/course-details')->assertStatus(400);
-        $this->getJson('/api/certificate/course-details?registration_id=' . $student->registration_id)
+        $this->getJson('/api/certificate/course-details')->assertUnauthorized();
+        $headers = ['Authorization' => 'Bearer ' . $student->createToken('web')->plainTextToken];
+        $this->getJson('/api/certificate/course-details', $headers)
             ->assertOk()->assertJsonPath('course_id', 'free-ai-certificate');
-        $this->getJson('/api/certificate/course-details?registration_id=' . $student->registration_id . '&course_id=sql-101')
+        $this->getJson('/api/certificate/course-details?course_id=sql-101', $headers)
             ->assertOk()->assertJsonPath('title', 'SQL 101');
-        $this->getJson('/api/certificate/course-details?registration_id=' . $student->registration_id . '&course_id=nope')->assertNotFound();
-        $this->getJson('/api/certificate/course-details?registration_id=UNKNOWN')->assertNotFound();
+        $this->getJson('/api/certificate/course-details?course_id=nope', $headers)->assertNotFound();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/certificate/course-details?registration_id=' . $student->registration_id)->assertUnauthorized();
     }
 
     // --- Admin --------------------------------------------------------------

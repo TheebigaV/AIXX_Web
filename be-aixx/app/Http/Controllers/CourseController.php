@@ -146,14 +146,8 @@ class CourseController extends Controller
                         $course->domestic_fee === 'Free';
 
         // Check if student is currently enrolled / progress status
-        $studentIdentifier = $request->query('token') ?: $request->query('registration_id');
-        $studentProgress = null;
-        if ($studentIdentifier) {
-            $student = Student::where('uuid', $studentIdentifier)->orWhere('registration_id', $studentIdentifier)->first();
-            if ($student) {
-                $studentProgress = $this->extractStudentCourseProgress($student, $course->slug);
-            }
-        }
+        $student = $this->signedInStudent($request);
+        $studentProgress = $student ? $this->extractStudentCourseProgress($student, $course->slug) : null;
 
         return response()->json([
             'success' => true,
@@ -207,12 +201,8 @@ class CourseController extends Controller
         $courseId = $course ? $course->id : 1;
         $courseSlug = $course ? $course->slug : $slug;
 
-        // Fetch student progress: bearer token first, then legacy uuid / registration ID
-        $student = $this->resolveStudent(
-            $request,
-            $request->query('token') ?: $request->header('X-Student-Token'),
-            $request->query('registration_id')
-        );
+        // The contents are public; progress is only added for the signed-in learner
+        $student = $this->signedInStudent($request);
 
         $savedProgress = $student ? $this->extractStudentCourseProgress($student, $courseSlug) : null;
 
@@ -357,15 +347,13 @@ class CourseController extends Controller
      */
     public function submitModuleQuiz(string $slug, int $moduleIndex, Request $request): JsonResponse
     {
+        $student = $this->authorizedStudent($request);
+
         $validated = $request->validate([
-            'token' => 'nullable|string',
-            'registration_id' => 'nullable|string',
             'answers' => 'required|array', // ['question_id' => 'A' or index => 'A']
         ]);
 
         $answers = $validated['answers'];
-        $token = $validated['token'] ?? $request->header('X-Student-Token');
-        $regId = $validated['registration_id'] ?? null;
 
         if (count($answers) === 0) {
             return response()->json(['success' => false, 'message' => 'No answers provided.'], 400);
@@ -427,11 +415,7 @@ class CourseController extends Controller
         $passMark = $course?->module_quiz_pass_mark ?? 70; // configurable per course in Admin
         $passed = ($percentageScore >= $passMark);
 
-        // Save progress to student record if student identified
-        $student = $this->resolveStudent($request, $token, $regId);
-        $moduleProgress = $student
-            ? $this->updateStudentModuleProgress($student, $slug, $moduleIndex, (int) $percentageScore, $passed)
-            : null;
+        $moduleProgress = $this->updateStudentModuleProgress($student, $slug, $moduleIndex, (int) $percentageScore, $passed);
 
         $nextModuleIndex = $this->nextModuleIndex($course, $moduleIndex);
 
@@ -443,9 +427,9 @@ class CourseController extends Controller
             'total_questions' => $totalQuestions,
             'pass_mark' => $passMark,
             'passed' => $passed,
-            'progress_saved' => $moduleProgress !== null,
-            'best_score' => $moduleProgress['best_score'] ?? null,
-            'is_completed' => $moduleProgress ? $this->isModuleCompleted($moduleProgress) : $passed,
+            'progress_saved' => true,
+            'best_score' => $moduleProgress['best_score'],
+            'is_completed' => $this->isModuleCompleted($moduleProgress),
             'message' => $passed ? "Congratulations! You completed Module {$moduleIndex} with {$percentageScore}% score." : "You scored {$percentageScore}%. Review the study notes and try again.",
             'next_module' => $nextModuleIndex ? [
                 'module_index' => $nextModuleIndex,
@@ -462,44 +446,41 @@ class CourseController extends Controller
      */
     public function startCourse(string $slug, Request $request): JsonResponse
     {
-        $identifier = $request->input('token') ?: $request->input('registration_id');
-        $student = $this->resolveStudent($request, $identifier);
+        $student = $this->authorizedStudent($request);
 
-        if ($student) {
-            $enrolled = $student->enrolled_courses ?? [];
-            $alreadyEnrolled = false;
+        $enrolled = $student->enrolled_courses ?? [];
+        $alreadyEnrolled = false;
 
-            foreach ($enrolled as &$c) {
-                if (isset($c['course_id']) && ($c['course_id'] === $slug || $c['course_id'] === "AIXX-{$slug}")) {
-                    $alreadyEnrolled = true;
-                    $c['status'] = 'In Progress';
-                    break;
-                }
+        foreach ($enrolled as &$c) {
+            if (isset($c['course_id']) && ($c['course_id'] === $slug || $c['course_id'] === "AIXX-{$slug}")) {
+                $alreadyEnrolled = true;
+                $c['status'] = 'In Progress';
+                break;
             }
-
-            if (!$alreadyEnrolled) {
-                $course = Training::where('slug', $slug)->first();
-                $enrolled[] = [
-                    'course_id' => $slug,
-                    'title' => $course ? $course->name : ucwords(str_replace('-', ' ', $slug)),
-                    'status' => 'In Progress',
-                    'progress_percentage' => 0,
-                    'completed_modules_count' => 0,
-                    'total_modules' => 5,
-                    'enrolled_at' => Carbon::now()->toIso8601String(),
-                    'modules_progress' => [
-                        '1' => ['completed' => false, 'score' => null, 'passed' => false],
-                        '2' => ['completed' => false, 'score' => null, 'passed' => false],
-                        '3' => ['completed' => false, 'score' => null, 'passed' => false],
-                        '4' => ['completed' => false, 'score' => null, 'passed' => false],
-                        '5' => ['completed' => false, 'score' => null, 'passed' => false],
-                    ]
-                ];
-            }
-
-            $student->enrolled_courses = $enrolled;
-            $student->save();
         }
+
+        if (!$alreadyEnrolled) {
+            $course = Training::where('slug', $slug)->first();
+            $enrolled[] = [
+                'course_id' => $slug,
+                'title' => $course ? $course->name : ucwords(str_replace('-', ' ', $slug)),
+                'status' => 'In Progress',
+                'progress_percentage' => 0,
+                'completed_modules_count' => 0,
+                'total_modules' => 5,
+                'enrolled_at' => Carbon::now()->toIso8601String(),
+                'modules_progress' => [
+                    '1' => ['completed' => false, 'score' => null, 'passed' => false],
+                    '2' => ['completed' => false, 'score' => null, 'passed' => false],
+                    '3' => ['completed' => false, 'score' => null, 'passed' => false],
+                    '4' => ['completed' => false, 'score' => null, 'passed' => false],
+                    '5' => ['completed' => false, 'score' => null, 'passed' => false],
+                ]
+            ];
+        }
+
+        $student->enrolled_courses = $enrolled;
+        $student->save();
 
         return response()->json([
             'success' => true,
@@ -515,15 +496,7 @@ class CourseController extends Controller
      */
     public function getProgress(string $slug, Request $request): JsonResponse
     {
-        $identifier = $request->query('token') ?: $request->query('registration_id');
-        $student = $this->resolveStudent($request, $identifier);
-        if (!$student && !$identifier) {
-            return response()->json(['success' => false, 'message' => 'Student token or registration ID required.'], 400);
-        }
-
-        if (!$student) {
-            return response()->json(['success' => false, 'message' => 'Student not found.'], 404);
-        }
+        $student = $this->authorizedStudent($request);
 
         $progress = $this->extractStudentCourseProgress($student, $slug);
 
@@ -660,25 +633,30 @@ class CourseController extends Controller
         return (bool)($progress['passed'] ?? false);
     }
 
-    /**
-     * Identify the student: Sanctum bearer token (mobile app) first, then the
-     * legacy uuid token / registration ID used by the web app.
-     */
-    protected function resolveStudent(Request $request, ?string $token = null, ?string $registrationId = null): ?Student
+    /** The learner signed in with a Sanctum bearer token, or null for a guest. */
+    protected function signedInStudent(Request $request): ?Student
     {
         $user = $request->user('student');
-        if ($user instanceof Student) {
-            return $user;
+
+        return $user instanceof Student ? $user : null;
+    }
+
+    /**
+     * The signed-in learner, for reading or changing their own record. A token or registration_id
+     * is never used to look anyone up; if one is sent it must be the learner's own.
+     */
+    protected function authorizedStudent(Request $request): Student
+    {
+        $student = $this->signedInStudent($request);
+        abort_unless($student, 401, 'Unauthenticated.');
+
+        $own = [$student->uuid, $student->registration_id];
+        foreach (['token', 'registration_id'] as $field) {
+            $value = $request->input($field);
+            abort_if(filled($value) && ! in_array($value, $own, true), 403, 'This record belongs to another learner.');
         }
 
-        if ($token) {
-            $student = Student::where('uuid', $token)->orWhere('registration_id', $token)->first();
-            if ($student) {
-                return $student;
-            }
-        }
-
-        return $registrationId ? Student::where('registration_id', $registrationId)->first() : null;
+        return $student;
     }
 
     public function generateDefault5ModulesStructure(string $courseName): array

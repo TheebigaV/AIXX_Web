@@ -60,4 +60,13 @@ return [
     | login does not require a verified email. Turn on once SMTP is configured.
     */
     'learner_email_verification' => (bool) env('LEARNER_EMAIL_VERIFICATION', false),
+
+    /*
+    | How long website sign-in tokens last, in minutes. Mobile app tokens are not
+    | affected (config/sanctum.php 'expiration' would apply to every token).
+    */
+    'web_token_minutes' => [
+        'learner' => (int) env('WEB_LEARNER_TOKEN_MINUTES', 60 * 24 * 7),
+        'admin' => (int) env('WEB_ADMIN_TOKEN_MINUTES', 60 * 24),
+    ],
 ];

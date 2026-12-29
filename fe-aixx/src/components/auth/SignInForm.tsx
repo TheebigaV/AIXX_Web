@@ -13,13 +13,14 @@ import {useRouter, useSearchParams} from "next/navigation";
 import {useLearnerAuth} from "@/context/LearnerAuthContext";
 import {verificationRequired} from "@/lib/learner/auth";
 import {parseApiError} from "@/lib/learner/api";
+import {safeRedirect} from "@/lib/learner/redirect";
 
 export default function SignInForm() {
     const {login} = useAuth();
     const {login: learnerLogin} = useLearnerAuth();
     const router = useRouter();
     const searchParams = useSearchParams();
-    const redirectTo = searchParams.get("redirect") || "/";
+    const redirectTo = safeRedirect(searchParams.get("redirect"), "/");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
@@ -90,7 +91,7 @@ export default function SignInForm() {
             await login(email, password);
             setFailedAttempts(0);
             localStorage.removeItem("login-lock");
-            router.push(searchParams.get("redirect") || "/admin");
+            router.push(safeRedirect(searchParams.get("redirect"), "/admin"));
             return;
         } catch (adminError) {
             // Not an admin account: sign in as a learner (POST /api/auth/login, bearer token)
@@ -200,7 +201,7 @@ export default function SignInForm() {
               </span>
                         </div>
                         <Link
-                            href="/reset-password"
+                            href={`/reset-password?redirect=${encodeURIComponent(redirectTo === "/" ? "/my-courses" : redirectTo)}`}
                             className="text-sm text-brand-500 hover:text-brand-600 dark:text-brand-400"
                         >
                             Forgot password?
@@ -216,7 +217,7 @@ export default function SignInForm() {
                 </form>
                 <div className="mt-4 text-center">
                   <p className="text-sm text-gray-600">
-                    Don't have an account? <Link href="/signup" className="text-brand-500 hover:text-brand-600 dark:text-brand-400">Register here</Link>
+                    Don't have an account? <Link href={redirectTo === "/" ? "/signup" : `/signup?redirect=${encodeURIComponent(redirectTo)}`} className="text-brand-500 hover:text-brand-600 dark:text-brand-400">Register here</Link>
                   </p>
                 </div>
             </div>

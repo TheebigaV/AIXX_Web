@@ -288,7 +288,7 @@ export default function ProfilePage() {
             {/* Email Address */}
             <div>
               <p className="mb-1.5 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">Email Address</p>
-              {isEditing ? (
+              {isEditing && !profileData.isCandidate ? (
                 <input
                   type="email"
                   value={editEmail}
